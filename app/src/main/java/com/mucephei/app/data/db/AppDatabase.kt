@@ -6,16 +6,19 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.mucephei.app.data.model.MediaItem
+import com.mucephei.app.data.model.NoteLocation
 import com.mucephei.app.data.model.NoteTheme
 import com.mucephei.app.data.model.ReactionSticker
 import com.mucephei.app.data.model.TodoProgress
 
 @Database(
     entities = [NoteEntity::class],
-    version = 1,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -26,6 +29,25 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
+
+        /**
+         * v1 -> v2: adds tags, folder and location to notes. Purely additive (nullable columns), so
+         * existing notes are untouched. location was previously dropped on every save.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN tags TEXT")
+                db.execSQL("ALTER TABLE notes ADD COLUMN folder TEXT")
+                db.execSQL("ALTER TABLE notes ADD COLUMN location TEXT")
+            }
+        }
+
+        /** v2 -> v3: remembers which app a shared note came from (nullable, so existing notes are untouched). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN sourceApp TEXT")
+            }
+        }
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -45,7 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     dbName
                 )
-                .fallbackToDestructiveMigration(true)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
                 // Verify database is readable/unlocked/un-corrupted
@@ -86,6 +108,10 @@ abstract class AppDatabase : RoomDatabase() {
                                     val themeCol = c.getColumnIndex("theme")
                                     val versionCol = c.getColumnIndex("version")
                                     val deletedCol = c.getColumnIndex("deleted")
+                                    val tagsCol = c.getColumnIndex("tags")
+                                    val folderCol = c.getColumnIndex("folder")
+                                    val locationCol = c.getColumnIndex("location")
+                                    val sourceAppCol = c.getColumnIndex("sourceApp")
 
                                     val gson = Gson()
                                     while (c.moveToNext()) {
@@ -119,6 +145,15 @@ abstract class AppDatabase : RoomDatabase() {
                                             val version = if (versionCol >= 0) c.getLong(versionCol) else 1L
                                             val deleted = if (deletedCol >= 0) c.getInt(deletedCol) == 1 else false
 
+                                            val tags = try {
+                                                if (tagsCol >= 0) c.getString(tagsCol)?.let { gson.fromJson<List<String>>(it, object : TypeToken<List<String>>() {}.type) } else null
+                                            } catch (_: Exception) { null }
+                                            val folder = if (folderCol >= 0) c.getString(folderCol) else null
+                                            val sourceApp = if (sourceAppCol >= 0) c.getString(sourceAppCol) else null
+                                            val location = try {
+                                                if (locationCol >= 0) c.getString(locationCol)?.let { gson.fromJson(it, NoteLocation::class.java) } else null
+                                            } catch (_: Exception) { null }
+
                                             rescuedNotes.add(
                                                 NoteEntity(
                                                     id = id,
@@ -135,7 +170,11 @@ abstract class AppDatabase : RoomDatabase() {
                                                     stickers = stickers,
                                                     theme = theme,
                                                     version = version,
-                                                    deleted = deleted
+                                                    deleted = deleted,
+                                                    tags = tags,
+                                                    folder = folder,
+                                                    location = location,
+                                                    sourceApp = sourceApp
                                                 )
                                             )
                                         } catch (rowEx: Exception) {
@@ -162,7 +201,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         dbName
                     )
-                    .fallbackToDestructiveMigration(true)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
 
                     freshInstance.openHelper.writableDatabase
@@ -187,7 +226,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         dbName
                     )
-                    .fallbackToDestructiveMigration(true)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build().also { it.openHelper.writableDatabase }
                 }
             }

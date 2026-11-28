@@ -17,6 +17,9 @@ junit = "4.13.2"
 swiperefreshlayout = "1.1.0"
 llamacpp = "0.4.0"
 tasksGenai = "0.10.35"
+uiGraphics = "1.12.1"
+foundationLayout = "1.12.1"
+ui = "1.12.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -52,6 +55,9 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 llamacp = { group = "io.github.ljcamargo", name = "llamacpp-kotlin", version.ref = "llamacpp" }
 tasks-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "tasksGenai" }
+androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics", version.ref = "uiGraphics" }
+androidx-compose-foundation-layout = { group = "androidx.compose.foundation", name = "foundation-layout", version.ref = "foundationLayout" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui", version.ref = "ui" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

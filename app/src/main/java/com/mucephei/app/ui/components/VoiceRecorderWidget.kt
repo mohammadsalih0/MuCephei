@@ -1,5 +1,11 @@
 package com.mucephei.app.ui.components
 
+import com.mucephei.app.theme.glassPill
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.theme.LocalGlassTheme
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.clickable
 import android.media.MediaRecorder
 import android.os.Build
 import androidx.compose.animation.core.LinearEasing
@@ -24,7 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -76,21 +82,13 @@ fun VoiceRecorderWidget(
 
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    // Waveform bar animation transitions
-    val transition = rememberInfiniteTransition(label = "waveform")
-    val wave1 by transition.animateFloat(
-        initialValue = 0.3f, targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(400, easing = LinearEasing), RepeatMode.Reverse), label = "w1"
+    val transition = rememberInfiniteTransition(label = "record_pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0.55f, targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse), label = "pulse"
     )
-    val wave2 by transition.animateFloat(
-        initialValue = 0.6f, targetValue = 0.2f,
-        animationSpec = infiniteRepeatable(tween(550, easing = LinearEasing), RepeatMode.Reverse), label = "w2"
-    )
-    val wave3 by transition.animateFloat(
-        initialValue = 0.2f, targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(tween(350, easing = LinearEasing), RepeatMode.Reverse), label = "w3"
-    )
-
+    // Live microphone level -> scrolling waveform (real amplitude, not a canned animation)
+    var levels by remember { mutableStateOf(List(WAVE_LEVELS) { 0f }) }
     // Timer effect
     LaunchedEffect(isRecording) {
         while (isRecording) {
@@ -138,6 +136,34 @@ fun VoiceRecorderWidget(
         }
     }
 
+    LaunchedEffect(mediaRecorder, isRecording) {
+        val rec = mediaRecorder ?: return@LaunchedEffect
+        while (isRecording) {
+            val amp = try { rec.maxAmplitude } catch (e: Exception) { 0 }
+            val level = kotlin.math.sqrt((amp / 32767f).coerceIn(0f, 1f))
+            levels = levels.drop(1) + level
+            delay(70L)
+        }
+    }
+
+    fun discard() {
+        if (!isRecording) return
+        isRecording = false
+        try {
+            mediaRecorder?.stop()
+            mediaRecorder?.release()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        mediaRecorder = null
+        try {
+            outputFile?.delete()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        onCancel()
+    }
+
     fun stopAndSave() {
         if (!isRecording) return
         isRecording = false
@@ -169,70 +195,125 @@ fun VoiceRecorderWidget(
         onStopReady?.invoke { stopAndSave() }
     }
 
-    Box(
+    val glass = LocalGlassTheme.current
+    val recordRed = Color(0xFFFF5A5F)
+    val accent = glassAccent()
+    val paneShape = RoundedCornerShape(28.dp)
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
-            .border(1.5.dp, primaryColor.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .padding(14.dp)
+            .then(
+                if (glass.enabled) {
+                    Modifier.glassCard(cornerRadius = 28.dp, emphasis = 0.9f, tint = recordRed)
+                } else {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f), paneShape)
+                        .border(1.5.dp, primaryColor.copy(alpha = 0.4f), paneShape)
+                }
+            )
+            .clip(paneShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Pulse Recording Indicator Dot
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(primaryColor)
+        // Pulsing record light
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .graphicsLayer(scaleX = pulse, scaleY = pulse, alpha = 0.30f * pulse)
+                    .background(recordRed, CircleShape)
+            )
+            Box(modifier = Modifier.size(13.dp).background(recordRed, CircleShape))
+        }
+        Column {
+            Text(
+                text = formatTime(secondsElapsed),
+                style = HandwritingTypography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Recording",
+                style = HandwritingTypography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+        LiveWaveform(
+            levels = levels,
+            start = accent,
+            end = recordRed,
+            modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+        )
+        // Discard
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .then(
+                    if (glass.enabled) Modifier.glassPill(cornerRadius = 20.dp, emphasis = 0.3f)
+                    else Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 )
+                .clip(CircleShape)
+                .clickable { discard() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Discard recording",
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        // Stop & save
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(recordRed, CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                .clip(CircleShape)
+                .clickable { stopAndSave() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Stop,
+                contentDescription = "Stop & Save",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.width(10.dp))
+private const val WAVE_LEVELS = 34
 
-                Column {
-                    Text(
-                        text = "Recording...",
-                        style = HandwritingTypography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = formatTime(secondsElapsed),
-                        style = HandwritingTypography.labelMedium,
-                        color = primaryColor
-                    )
-                }
-            }
 
-            // Animated Waveform Bars Canvas
-            Canvas(modifier = Modifier.size(width = 60.dp, height = 28.dp)) {
-                val barWidth = 4.dp.toPx()
-                val gap = 6.dp.toPx()
-                val maxH = size.height
-
-                val heights = listOf(wave1, wave2, wave3, wave1 * 0.7f, wave2 * 0.9f)
-                heights.forEachIndexed { idx, factor ->
-                    val h = maxH * factor
-                    drawRect(
-                        color = primaryColor,
-                        topLeft = Offset(idx * (barWidth + gap), (maxH - h) / 2f),
-                        size = Size(barWidth, h)
-                    )
-                }
-            }
-
-            // Stop & Save Button
-            Button(
-                onClick = { stopAndSave() },
-                colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.2f), contentColor = primaryColor),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(imageVector = Icons.Default.Stop, contentDescription = "Stop & Save", tint = primaryColor)
-                Spacer(modifier = Modifier.width(4.dp))
-            }
+/** Scrolling live waveform: newest level on the right, gradient from [start] to [end]. */
+@Composable
+internal fun LiveWaveform(
+    levels: List<Float>,
+    start: Color,
+    end: Color,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val n = levels.size
+        if (n == 0) return@Canvas
+        val step = size.width / n
+        val barWidth = step * 0.46f
+        val minHeight = 3.dp.toPx()
+        val cy = size.height / 2f
+        for (i in 0 until n) {
+            val t = (i + 0.5f) / n
+            val h = kotlin.math.max(minHeight, levels[i] * size.height)
+            val x = i * step + step / 2f
+            drawLine(
+                color = androidx.compose.ui.graphics.lerp(start, end, t).copy(alpha = 0.35f + 0.65f * t),
+                start = androidx.compose.ui.geometry.Offset(x, cy - h / 2f),
+                end = androidx.compose.ui.geometry.Offset(x, cy + h / 2f),
+                strokeWidth = barWidth,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
         }
     }
 }
@@ -242,3 +323,10 @@ private fun formatTime(seconds: Int): String {
     val s = seconds % 60
     return String.format("%02d:%02d", m, s)
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun VoiceRecorderWidgetPreview() {
+    VoiceRecorderWidget(onRecordingComplete = {}, onCancel = {})
+}
+

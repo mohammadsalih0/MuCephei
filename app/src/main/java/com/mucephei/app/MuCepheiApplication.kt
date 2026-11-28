@@ -7,7 +7,6 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.mucephei.app.data.db.AppDatabase
 import com.mucephei.app.data.repository.NoteRepository
-import com.mucephei.app.sync.EncryptedBackupEngine
 import com.mucephei.app.sync.P2pSyncEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,8 +16,13 @@ class MuCepheiApplication : Application(), ImageLoaderFactory {
 
     val database by lazy { AppDatabase.getDatabase(this) }
     val repository by lazy { NoteRepository(this, database.noteDao()) }
-    val p2pSyncEngine by lazy { P2pSyncEngine(database.noteDao(), repository.mediaDirectory) }
-    val backupEngine by lazy { EncryptedBackupEngine(this, database.noteDao(), repository.mediaDirectory) }
+    val p2pSyncEngine by lazy { P2pSyncEngine(database.noteDao(), repository.mediaDirectory, context = this) }
+    val backupEngine by lazy { com.mucephei.app.sync.backup.BackupEngine(this, database, repository.mediaDirectory) }
+
+    /** Things that were repaired automatically at launch (shown in the crash-recovery dialog). */
+    @Volatile
+    var startupFixes: List<String> = emptyList()
+        private set
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
@@ -39,11 +43,21 @@ class MuCepheiApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything opens the database or the browser: notice a bad last session, apply staged restores,
+        // and do the safe automatic repairs.
+        com.mucephei.app.sync.backup.CrashGuard.install(this)
+        com.mucephei.app.sync.backup.PendingRestore.applyIfAny(this)
+        startupFixes = com.mucephei.app.sync.backup.CrashGuard.autoRepair(this)
+        // Adult-site block list: reads the saved list and refreshes it weekly, on its own background thread.
+        com.mucephei.app.safety.AdultHostFilter.init(this)
         // Asynchronously warm up database and Coil image loader on Dispatchers.IO
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 database.openHelper.writableDatabase
+                com.mucephei.app.sync.backup.DatabaseDoctor.importSalvageIfAny(this@MuCepheiApplication, database)?.let { startupFixes = startupFixes + it }
                 coil.Coil.imageLoader(this@MuCepheiApplication)
+                com.mucephei.app.ai.RemoteAi.apply(this@MuCepheiApplication)
+                repository.onNoteSaved = { note -> com.mucephei.app.ai.InterestAutoTagger.onNoteSaved(this@MuCepheiApplication, note) }
             } catch (e: Exception) {
                 e.printStackTrace()
             }

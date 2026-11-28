@@ -520,7 +520,7 @@ class EncryptedBackupEngine(
                 try {
                     val settings = gson.fromJson(settingsJson, AppSettings::class.java)
                     if (settings != null) {
-                        themePrefs.selectedPreset = try { com.mucephei.app.data.model.ThemePreset.valueOf(settings.selectedPreset) } catch (e: Exception) { com.mucephei.app.data.model.ThemePreset.SUNSET_WARMTH }
+                        themePrefs.selectedPreset = com.mucephei.app.data.model.ThemePreset.fromStored(settings.selectedPreset)
                         if (settings.customThemeJson != null) {
                             themePrefs.customTheme = gson.fromJson(settings.customThemeJson, com.mucephei.app.data.model.NoteTheme::class.java)
                         } else {
@@ -741,7 +741,7 @@ class EncryptedBackupEngine(
                 try {
                     val settings = gson.fromJson(settingsJson, AppSettings::class.java)
                     if (settings != null) {
-                        themePrefs.selectedPreset = try { com.mucephei.app.data.model.ThemePreset.valueOf(settings.selectedPreset) } catch (e: Exception) { com.mucephei.app.data.model.ThemePreset.SUNSET_WARMTH }
+                        themePrefs.selectedPreset = com.mucephei.app.data.model.ThemePreset.fromStored(settings.selectedPreset)
                         if (settings.customThemeJson != null) {
                             themePrefs.customTheme = gson.fromJson(settings.customThemeJson, com.mucephei.app.data.model.NoteTheme::class.java)
                         } else {

@@ -16,14 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -67,17 +68,17 @@ fun MediaItemOptionsSheet(
     onRename: (String) -> Unit,
     onDismiss: () -> Unit,
     onTranscribe: (() -> Unit)? = null,
+    onCopyImage: (() -> Unit)? = null,
+    /** Puts a photo into the note's text at the cursor. Null hides the option. */
+    onInsertInText: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var isRenaming by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf(mediaItem.metadata.title ?: mediaItem.metadata.fileName ?: "") }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp)
-        ) {
+        com.mucephei.app.util.HideStatusBarInDialog()
+        GlassPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -96,7 +97,7 @@ fun MediaItemOptionsSheet(
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -159,7 +160,7 @@ fun MediaItemOptionsSheet(
 
                 // Option rows
                 OptionRow(
-                    icon = Icons.Default.SwapHoriz,
+                    icon = Icons.Rounded.SwapHoriz,
                     label = "Replace",
                     description = "Replace with different file",
                     onClick = {
@@ -169,14 +170,14 @@ fun MediaItemOptionsSheet(
                 )
 
                 OptionRow(
-                    icon = Icons.Default.Edit,
+                    icon = Icons.Rounded.Edit,
                     label = "Rename",
                     description = "Change the display name",
                     onClick = { isRenaming = !isRenaming }
                 )
 
                 OptionRow(
-                    icon = Icons.Default.Download,
+                    icon = Icons.Rounded.Download,
                     label = "Save to Device",
                     description = "Save media to gallery or downloads",
                     onClick = {
@@ -188,7 +189,7 @@ fun MediaItemOptionsSheet(
                 // Transcribe Audio Option for attached audio recordings
                 if ((mediaItem.type == MediaItemType.AUDIO) || (mediaItem.metadata.mimeType?.startsWith("audio/") == true)) {
                     OptionRow(
-                        icon = Icons.Default.RecordVoiceOver,
+                        icon = Icons.Rounded.RecordVoiceOver,
                         label = "Transcribe to Text",
                         description = "Extract text from audio and append to note body",
                         onClick = {
@@ -198,10 +199,34 @@ fun MediaItemOptionsSheet(
                     )
                 }
 
+                if (onInsertInText != null && (mediaItem.type == MediaItemType.PHOTO || mediaItem.type == MediaItemType.DRAWING)) {
+                    OptionRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Insert into text",
+                        description = "Place it in the note at the cursor",
+                        onClick = {
+                            onInsertInText()
+                            onDismiss()
+                        },
+                    )
+                }
+
+                if (onCopyImage != null && (mediaItem.type == MediaItemType.PHOTO || mediaItem.type == MediaItemType.DRAWING)) {
+                    OptionRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Copy image",
+                        description = "Paste it into any note's attachments",
+                        onClick = {
+                            onCopyImage()
+                            onDismiss()
+                        },
+                    )
+                }
+
                 // Set as Wallpaper option for photos & drawings (robust copying to wallpapers dir)
                 if (mediaItem.type == MediaItemType.PHOTO || mediaItem.type == MediaItemType.DRAWING) {
                     OptionRow(
-                        icon = Icons.Default.Wallpaper,
+                        icon = Icons.Rounded.Wallpaper,
                         label = "Set as Wallpaper",
                         description = "Change app wallpaper to this image",
                         onClick = {
@@ -245,7 +270,7 @@ fun MediaItemOptionsSheet(
                 // Share only for shareable types
                 if (mediaItem.type in listOf(MediaItemType.PHOTO, MediaItemType.VIDEO, MediaItemType.AUDIO, MediaItemType.DOCUMENT)) {
                     OptionRow(
-                        icon = Icons.Default.Share,
+                        icon = Icons.Rounded.IosShare,
                         label = "Share",
                         description = "Share via other apps",
                         onClick = {
@@ -258,7 +283,7 @@ fun MediaItemOptionsSheet(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
                 OptionRow(
-                    icon = Icons.Default.Delete,
+                    icon = Icons.Rounded.Delete,
                     label = "Remove",
                     description = "Remove from this note",
                     tint = Color(0xFFD45D5D),
@@ -336,3 +361,16 @@ private fun shareMedia(context: Context, mediaItem: MediaItem) {
         e.printStackTrace()
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MediaItemOptionsSheetPreview() {
+    MediaItemOptionsSheet(
+        mediaItem = MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onReplace = {},
+        onDelete = {},
+        onRename = {},
+        onDismiss = {}
+    )
+}
+

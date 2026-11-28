@@ -14,6 +14,10 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deleted = 0 ORDER BY isPinned DESC, updatedAt DESC")
     fun getAllActiveNotes(): Flow<List<NoteEntity>>
 
+    /** Every note, including soft-deleted ones: the P2P observer sends deletions to the peer too. */
+    @Query("SELECT * FROM notes")
+    fun getAllNotesIncludingDeleted(): Flow<List<NoteEntity>>
+
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     fun getNoteByIdFlow(id: String): Flow<NoteEntity?>
 
@@ -23,7 +27,7 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deleted = 0 AND isFinished = :isFinished ORDER BY isPinned DESC, updatedAt DESC")
     fun getNotesByStatus(isFinished: Boolean): Flow<List<NoteEntity>>
 
-    @Query("SELECT * FROM notes WHERE deleted = 0 AND (title LIKE '%' || :query || '%' OR bodyText LIKE '%' || :query || '%') ORDER BY isPinned DESC, updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND (title LIKE '%' || :query || '%' OR bodyText LIKE '%' || :query || '%' OR tags LIKE '%' || :query || '%') ORDER BY isPinned DESC, updatedAt DESC")
     fun searchNotes(query: String): Flow<List<NoteEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -37,6 +41,14 @@ interface NoteDao {
 
     @Query("UPDATE notes SET deleted = 1, updatedAt = :updatedAt, version = version + 1 WHERE id = :id")
     suspend fun softDelete(id: String, updatedAt: Long = System.currentTimeMillis())
+
+    /** Moves notes into [folder] (null = out of any folder). Bumps version so sync sees the change. */
+    @Query("UPDATE notes SET folder = :folder, updatedAt = :now, version = version + 1 WHERE id IN (:ids)")
+    suspend fun setFolder(ids: List<String>, folder: String?, now: Long)
+
+    /** Renames a folder for every note in it; [newName] = null disbands the folder. */
+    @Query("UPDATE notes SET folder = :newName, updatedAt = :now, version = version + 1 WHERE folder = :oldName COLLATE NOCASE")
+    suspend fun renameFolder(oldName: String, newName: String?, now: Long)
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun hardDelete(id: String)

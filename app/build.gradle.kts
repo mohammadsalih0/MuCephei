@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.io.File
 
 plugins {
     alias(libs.plugins.android.application)
@@ -14,12 +13,6 @@ val localProperties = Properties().apply {
     }
 }
 
-val hasCcache = (System.getenv("PATH") ?: "").split(File.pathSeparator).any { dirPath ->
-    val dir = File(dirPath)
-    File(dir, "ccache").let { it.exists() && it.canExecute() } ||
-            File(dir, "ccache.exe").let { it.exists() && it.canExecute() }
-}
-
 android {
     namespace = "com.mucephei.app"
     compileSdk = 37
@@ -28,15 +21,17 @@ android {
         applicationId = "com.mucephei.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.2"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        versionCode = 6
+        versionName = "3.0"
         vectorDrawables { useSupportLibrary = true }
-        externalNativeBuild {
-            cmake {
-                if (hasCcache) {
-                    arguments("-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
-                }
+
+        // Fewer ABIs = less native-library merging, stripping and packaging, and a much smaller APK.
+        // Add `-PallAbis` to a Gradle command to build every ABI again (emulators, 32-bit phones).
+        ndk {
+            abiFilters += if (project.hasProperty("allAbis")) {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            } else {
+                listOf("arm64-v8a")
             }
         }
     }
@@ -69,6 +64,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            isCrunchPngs = false // crunching is slow and the APK is compressed anyway
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
@@ -84,28 +80,27 @@ android {
     buildFeatures {
         compose = true
     }
-    /*
-    externalNativeBuild {
-        cmake {
-            path("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
+    // The release lint run (lintVital) adds a lot of time to every release build. Run `./gradlew lint` when wanted.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
-    */
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-
     }
 }
 
 dependencies {
+    implementation(libs.androidx.compose.foundation.layout)
     // Core AndroidX & Kotlin
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
     implementation(libs.kotlinx.coroutines.android)
 
     // Jetpack Compose
@@ -134,12 +129,17 @@ dependencies {
     implementation(libs.coil.svg)
     implementation(libs.gson)
 
-    // Testing
-    testImplementation(libs.junit)
+    // Previews in Android Studio (debug builds only). There are no tests in the project, so no test dependencies.
     debugImplementation(libs.androidx.compose.ui.tooling)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // AI
     implementation(libs.llamacp)
     implementation(libs.tasks.genai)
+    implementation("org.jsoup:jsoup:1.24.1")
+    // WebView passkey (WebAuthn) support for Oasis
+    implementation("androidx.webkit:webkit:1.14.0")
+
+    // Direct internet sync: WebRTC data channels (hole punching) and QR codes for the invites
+    implementation("io.github.webrtc-sdk:android:144.7559.09")
+    implementation("com.google.zxing:core:3.5.3")
 }

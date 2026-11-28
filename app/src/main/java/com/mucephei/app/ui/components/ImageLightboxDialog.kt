@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,62 +44,15 @@ fun ImageLightboxDialog(
     onDismiss: () -> Unit,
     onExtractPalette: (() -> Unit)? = null
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.92f))
-                .clickable { onDismiss() },
-            contentAlignment = Alignment.Center
-        ) {
-            AsyncImage(
-                model = mediaItem.uri,
-                contentDescription = mediaItem.metadata.title ?: "Image Lightbox",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .sketchyBorder(color = Color(0xFFF46036), strokeWidth = 3.dp),
-                contentScale = ContentScale.Fit
-            )
-
-            // Close button top right
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(24.dp)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.6f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close Lightbox",
-                    tint = Color.White
-                )
-            }
-
-            // Extract Palette Trigger bottom center
-            if (onExtractPalette != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { onExtractPalette() }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = "Extract Theme Palette",
-                        style = HandwritingTypography.titleMedium,
-                        color = Color.White
-                    )
-                }
-            }
-        }
-    }
+    GlassPhotoViewer(images = listOf(mediaItem), startIndex = 0, onDismiss = onDismiss)
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ImageLightboxDialogPreview() {
+    ImageLightboxDialog(
+        mediaItem = MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onDismiss = {}
+    )
+}
+

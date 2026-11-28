@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "2.2",
-  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/v2.2/MuCephei-v2.2.apk",
-  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/v2.2",
+  "versionCode": 6,
+  "versionName": "3.0",
+  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/v3.0/MuCephei-v3.0.apk",
+  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/v3.0",
   "sha256": "",
-  "changelog": "• Attached Audio Transcribe Dialog:\n  🔸 One-tap insertion for pre-saved transcripts.\n  🔸 On-device AI transcription via Whisper.cpp.\n  🔸 Built-in audio playback controls & fallback live dictation.\n\n• Live Voice Transcribe Widget:\n  🔸 Real-time speech-to-text via Android's SpeechRecognizer.\n  🔸 Multi-language selection with strict preference enforcement."
+  "changelog": "• Hybrid AI & Web Search:\n  🔸 Support for remote AI providers (Gemini, xAI, custom API keys) with hardware-backed Keystore encryption.\n  🔸 Ask AI chat sheet, note-level AI actions, brainstorm dialog, and text-to-image generation.\n  🔸 Web search integration (DuckDuckGo, Searx, Bing/Google RSS) with article extraction and smart context retrieval.\n\n  🔸 ImagePromptGuard on-device prompt filter for image generation.\n\n• Rebuilt Sync & Backup:\n  🔸 Serverless WebRTC internet sync with QR invites and P2P discovery.\n  🔸 Comprehensive V2.9 backup engine and CrashGuard unclean-exit recovery.\n\n• Oasis Browser & Theming:\n  🔸 Browser upgrades: tab strip, floating panels, FAB, find bar, and desktop user-agent mode.\n  🔸 Theming overhaul: ~17 scene-based themes powered by the new Glass engine, plus Garnet Star animations.\n\n• Notes, Organization & Onboarding:\n  🔸 Rich note features: tags, folders, checklists, sketch pad, inline images, photo strip, and drag-and-drop.\n  🔸 Immersive first-run intro walkthrough and advanced updater with resumable downloads & SHA-256 verification."
 }

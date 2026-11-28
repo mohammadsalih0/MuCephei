@@ -14,6 +14,10 @@ class ThemePreferences(context: Context) {
     private val gson = Gson()
 
     companion object {
+        /** What a freshly imported wallpaper starts with (the user can still change both afterwards). */
+        const val DEFAULT_WALLPAPER_BLUR_DP = 7f
+        const val DEFAULT_WALLPAPER_ALPHA = 0.35f
+
         private const val KEY_PRESET = "theme_preset"
         private const val KEY_CUSTOM_THEME_JSON = "custom_theme_json"
         private const val KEY_WALLPAPER_PATH = "wallpaper_path"
@@ -24,6 +28,7 @@ class ThemePreferences(context: Context) {
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
         private const val KEY_VECTOR_OPACITY = "vector_opacity"
         private const val KEY_HIDE_VECTORS = "hide_vectors"
+        private const val KEY_ANIMATE_SCENERY = "animate_scenery"
         private const val KEY_TEXT_TRANSPARENCY_ENABLED = "text_transparency_enabled"
         private const val KEY_TEXT_TRANSPARENCY_ALPHA = "text_transparency_alpha"
         private const val KEY_GLASSIFY_ENABLED = "glassify_enabled"
@@ -33,14 +38,7 @@ class ThemePreferences(context: Context) {
     }
 
     var selectedPreset: ThemePreset
-        get() {
-            val name = prefs.getString(KEY_PRESET, ThemePreset.SUNSET_WARMTH.name)
-            return try {
-                ThemePreset.valueOf(name ?: ThemePreset.SUNSET_WARMTH.name)
-            } catch (e: Exception) {
-                ThemePreset.SUNSET_WARMTH
-            }
-        }
+        get() = ThemePreset.fromStored(prefs.getString(KEY_PRESET, null))
         set(value) {
             prefs.edit().putString(KEY_PRESET, value.name).apply()
         }
@@ -128,6 +126,13 @@ class ThemePreferences(context: Context) {
         get() = prefs.getFloat(KEY_VECTOR_OPACITY, 0.75f)
         set(value) {
             prefs.edit().putFloat(KEY_VECTOR_OPACITY, value).apply()
+        }
+
+    /** Moves the scenery (clouds, stars, petals, snow, water...). Off unless the user turns it on. */
+    var animateScenery: Boolean
+        get() = prefs.getBoolean(KEY_ANIMATE_SCENERY, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_ANIMATE_SCENERY, value).apply()
         }
 
     var hideVectors: Boolean

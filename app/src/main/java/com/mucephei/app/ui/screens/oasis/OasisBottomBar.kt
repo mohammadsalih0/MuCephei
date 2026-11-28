@@ -1,5 +1,16 @@
 package com.mucephei.app.ui.screens.oasis
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import com.mucephei.app.theme.glassPill
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.theme.LocalGlassTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -10,14 +21,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,13 +65,52 @@ fun OasisBottomBar(
     onHistoryClick: () -> Unit,
     onDownloadManagerClick: () -> Unit,
     onBrowserSettingsClick: () -> Unit,
-    onToolbarSettingsClick: () -> Unit,
     onNewTab: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAskAiClick: () -> Unit = {},
+    /** Reports whether the address field currently has focus (lets the host drop focus on outside touches). */
+    onAddressFocusChange: (Boolean) -> Unit = {},
+    /** True when a web page (not the Speed Dial) is open: page actions are offered only then. */
+    pageLoaded: Boolean = false,
+    desktopSite: Boolean = false,
+    canReopenTab: Boolean = false,
+    onFindInPage: () -> Unit = {},
+    onToggleDesktop: () -> Unit = {},
+    onSharePage: () -> Unit = {},
+    onCopyLink: () -> Unit = {},
+    onOpenExternal: () -> Unit = {},
+    onPrintPage: () -> Unit = {},
+    onReopenTab: () -> Unit = {},
+    onReloadClick: () -> Unit = {},
+    isLoading: Boolean = false,
+    /** The floating Ask AI button is on, so the menu does not need its own "Ask AI" while a page is open. */
+    askAiButtonShown: Boolean = false,
+    /** The floating page-actions button is on: Reload, Find in page, Back and Share are there, not in this menu. */
+    pageActionsButtonShown: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
+    val glass = LocalGlassTheme.current
+    val swipeContext = androidx.compose.ui.platform.LocalContext.current
+    val swipePrefs = remember {
+        swipeContext.getSharedPreferences("app_swipe_settings", android.content.Context.MODE_PRIVATE)
+    }
     var showMenu by remember { mutableStateOf(false) }
+    var showPageTools by remember { mutableStateOf(false) }
+    LaunchedEffect(showMenu) { if (!showMenu) showPageTools = false }
     var isFocused by remember { mutableStateOf(false) }
+    // The address bar can only take focus after the user has physically touched it. Without this,
+    // Compose hands focus to it on its own (opening a Speed Dial, tab changes, returning to the page...).
+    var userTouchedAddressBar by remember { mutableStateOf(false) }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    fun collapseAddressBar() {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
+    // System back first collapses the address bar, instead of leaving the screen.
+    BackHandler(enabled = isFocused) { collapseAddressBar() }
+    DisposableEffect(Unit) { onDispose { onAddressFocusChange(false) } }
 
     val query = addressInputState.text.trim()
     val autocompleteSuggestions = remember(query, historyList) {
@@ -72,12 +127,7 @@ fun OasisBottomBar(
         }
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        tonalElevation = 6.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    OasisBarContainer(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -86,11 +136,13 @@ fun OasisBottomBar(
         ) {
             if (isFocused && autocompleteSuggestions.isNotEmpty()) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                    tonalElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (glass.enabled) Modifier.glassCard(cornerRadius = 18.dp, emphasis = 0.4f) else Modifier),
+                    shape = RoundedCornerShape(if (glass.enabled) 18.dp else 16.dp),
+                    color = if (glass.enabled) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
+                    tonalElevation = if (glass.enabled) 0.dp else 4.dp,
+                    border = if (glass.enabled) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ) {
                     Column(
                         modifier = Modifier
@@ -111,7 +163,7 @@ fun OasisBottomBar(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.History,
+                                    imageVector = Icons.Rounded.History,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -143,7 +195,7 @@ fun OasisBottomBar(
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.NorthWest,
+                                        imageVector = Icons.Rounded.NorthWest,
                                         contentDescription = "Fill Address",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -159,15 +211,19 @@ fun OasisBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
-                    .pointerInput(Unit) {
+                    // Page-swipe is disabled while the address field is focused, so horizontal drags
+                    // move the cursor / selection handles instead of switching pages.
+                    .pointerInput(isFocused) {
+                        if (isFocused) return@pointerInput
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, dragAmount ->
                                 if (!pagerState.isScrollInProgress) {
                                     change.consume()
                                     scope.launch {
-                                        val targetPage = if (dragAmount < -15f) {
+                                        val threshold = swipePrefs.getFloat("oasis_sensitivity", 5f)
+                                        val targetPage = if (dragAmount < -threshold) {
                                             0
-                                        } else if (dragAmount > 15f) {
+                                        } else if (dragAmount > threshold) {
                                             1
                                         } else {
                                             pagerState.currentPage
@@ -180,13 +236,12 @@ fun OasisBottomBar(
                             }
                         )
                     },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 /* Back Button
                 OasisActionButton(
                     onClick = onBackClick,
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     tint = if (canGoBack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
@@ -198,7 +253,7 @@ fun OasisBottomBar(
                 /* Forward Button
                 OasisActionButton(
                     onClick = onForwardClick,
-                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                    icon = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = "Forward",
                     tint = if (canGoForward) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
@@ -214,8 +269,19 @@ fun OasisBottomBar(
                     onValueChange = onAddressValueChange,
                     modifier = Modifier
                         .weight(1f)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.any { it.pressed }) userTouchedAddressBar = true
+                                }
+                            }
+                        }
+                        .focusProperties { canFocus = userTouchedAddressBar }
                         .onFocusChanged { focusState ->
                             isFocused = focusState.isFocused
+                            onAddressFocusChange(focusState.isFocused)
+                            if (!focusState.isFocused) userTouchedAddressBar = false
                             if (focusState.isFocused && addressInputState.text.isNotEmpty()) {
                                 onAddressValueChange(
                                     addressInputState.copy(
@@ -225,6 +291,16 @@ fun OasisBottomBar(
                             }
                         },
                     shape = RoundedCornerShape(24.dp),
+                    colors = if (glass.enabled) {
+                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White.copy(alpha = 0.10f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+                            focusedBorderColor = glass.glowColor.copy(alpha = 0.85f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.22f)
+                        )
+                    } else {
+                        androidx.compose.material3.OutlinedTextFieldDefaults.colors()
+                    },
                     textStyle = HandwritingTypography.bodySmall,
                     maxLines = 1,
                     placeholder = { Text("Search or URL") },
@@ -234,24 +310,39 @@ fun OasisBottomBar(
                     keyboardActions = KeyboardActions(
                         onGo = {
                             isFocused = false
+                            collapseAddressBar()
                             onNavigate(addressInputState.text)
                         },
                         onSearch = {
                             isFocused = false
+                            collapseAddressBar()
                             onNavigate(addressInputState.text)
                         },
                         onDone = {
                             isFocused = false
+                            collapseAddressBar()
                             onNavigate(addressInputState.text)
                         }
                     ),
+                    // Small collapse button, only while editing: drops focus and restores the normal layout.
+                    leadingIcon = if (isFocused) {
+                        {
+                            IconButton(onClick = { collapseAddressBar() }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Close address bar",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    } else null,
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (addressInputState.text.isNotEmpty()) {
                                 IconButton(onClick = {
                                     onAddressValueChange(TextFieldValue(""))
                                 }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear Address", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear Address", modifier = Modifier.size(18.dp))
                                 }
                             }
                             IconButton(onClick = {
@@ -259,7 +350,7 @@ fun OasisBottomBar(
                                 onNavigate(addressInputState.text)
                             }) {
                                 Icon(
-                                    imageVector = if (isUrl) Icons.AutoMirrored.Filled.ArrowForward else Icons.Default.Search,
+                                    imageVector = if (isUrl) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
                                     contentDescription = if (isUrl) "Go" else "Search"
                                 )
                             }
@@ -267,96 +358,128 @@ fun OasisBottomBar(
                     }
                 )
 
-                // New tab button
-                OasisActionButton(
-                    onClick = onNewTab,
-                    icon = Icons.Default.Add,
-                    contentDescription = "New Tab",
-                    tint = MaterialTheme.colorScheme.primary,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
-                )
-
-                // Tabs Switcher Button
-                OasisActionButton(
-                    onClick = onTabsClick,
-                    icon = Icons.Default.Tab,
-                    contentDescription = "Tabs ($tabsCount)",
-                    tint = MaterialTheme.colorScheme.primary,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
-                )
-
-                // Menu / More Options Dropdown
-                Box(modifier = Modifier.fillMaxHeight()) {
-                    OasisActionButton(
-                        onClick = { showMenu = true },
-                        icon = Icons.Default.MoreVert,
-                        contentDescription = "Menu",
-                        tint = MaterialTheme.colorScheme.primary,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                // Action buttons: hidden while the address field is focused so it can use the full row width.
+                AnimatedVisibility(
+                    visible = !isFocused,
+                    enter = fadeIn() + expandHorizontally(expandFrom = Alignment.Start),
+                    exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.Start)
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .aspectRatio(1f)
-                    )
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Speed Dial Home") },
-                            onClick = {
-                                showMenu = false
-                                onSpeedDialHomeClick()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Language, contentDescription = null) }
+                            .padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Floating Capsule notes (tabs and "new tab" now live in the strip above this bar)
+                        OasisActionButton(
+                            onClick = onNewTab,
+                            icon = Icons.Rounded.StickyNote2,
+                            contentDescription = "Notes",
+                            tint = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(1f)
                         )
-                        DropdownMenuItem(
-                            text = { Text("Add to Speed Dial") },
-                            onClick = {
-                                showMenu = false
-                                onAddSpeedDialClick()
-                            },
-                            leadingIcon = { Icon(Icons.Default.AddCircleOutline, contentDescription = null) }
+
+                        // Floating Haven chat
+                        OasisActionButton(
+                            onClick = onTabsClick,
+                            icon = com.mucephei.app.ui.components.AppIcons.Sparkles,
+                            contentDescription = "Haven",
+                            tint = MaterialTheme.colorScheme.primary,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .aspectRatio(1f)
                         )
-                        DropdownMenuItem(
-                            text = { Text("Bookmark Page") },
-                            onClick = {
-                                showMenu = false
-                                onBookmarkPageClick()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Bookmark, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Bookmarks") },
-                            onClick = { showMenu = false; onBookmarksClick() },
-                            leadingIcon = { Icon(Icons.Default.Bookmark, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("History") },
-                            onClick = { showMenu = false; onHistoryClick() },
-                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Download Manager") },
-                            onClick = { showMenu = false; onDownloadManagerClick() },
-                            leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Browser & Download Settings") },
-                            onClick = { showMenu = false; onBrowserSettingsClick() },
-                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Toolbar Settings & Behavior") },
-                            onClick = { showMenu = false; onToolbarSettingsClick() },
-                            leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) }
-                        )
+
+                        // Menu / More Options Dropdown
+                        Box(modifier = Modifier.fillMaxHeight()) {
+                            OasisActionButton(
+                                onClick = { showMenu = true },
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = "Menu",
+                                tint = MaterialTheme.colorScheme.primary,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .aspectRatio(1f)
+                            )
+                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                // Closes the menu, then runs the action.
+                                fun go(action: () -> Unit): () -> Unit = { showMenu = false; action() }
+
+                                // The floating Ask AI pill covers this while a page is open.
+                                if (!askAiButtonShown || !pageLoaded) {
+                                    OasisMenuItem("Ask AI", com.mucephei.app.ui.components.AppIcons.Sparkles, onClick = go(onAskAiClick))
+                                }
+                                if (pageLoaded) {
+                                    // These four live on the floating page-actions button; the menu only has them when it is off.
+                                    if (!pageActionsButtonShown) {
+                                        OasisMenuItem(if (isLoading) "Stop loading" else "Reload", if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh, onClick = go(onReloadClick))
+                                        OasisMenuItem("Find in page", Icons.Rounded.Search, onClick = go(onFindInPage))
+                                        OasisMenuItem("Back", Icons.AutoMirrored.Rounded.ArrowBack, enabled = canGoBack, onClick = go(onBackClick))
+                                        OasisMenuItem("Share page", Icons.Rounded.Share, onClick = go(onSharePage))
+                                    }
+                                    // Forward only appears when there is somewhere to go forward to.
+                                    if (canGoForward) {
+                                        OasisMenuItem("Forward", Icons.AutoMirrored.Rounded.ArrowForward, onClick = go(onForwardClick))
+                                    }
+                                    OasisMenuItem(if (desktopSite) "Mobile site" else "Desktop site", Icons.Rounded.DesktopWindows, onClick = go(onToggleDesktop))
+                                    OasisMenuItem("Bookmark page", Icons.Rounded.Bookmark, onClick = go(onBookmarkPageClick))
+                                    // The rarely used page tools share one folded entry.
+                                    OasisMenuItem(
+                                        "More page options",
+                                        Icons.Rounded.MoreHoriz,
+                                        trailing = if (showPageTools) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        onClick = { showPageTools = !showPageTools }
+                                    )
+                                    if (showPageTools) {
+                                        OasisMenuItem("Copy link", Icons.Rounded.ContentCopy, indent = true, onClick = go(onCopyLink))
+                                        OasisMenuItem("Open in another app", Icons.Rounded.OpenInNew, indent = true, onClick = go(onOpenExternal))
+                                        OasisMenuItem("Print / save as PDF", Icons.Rounded.Print, indent = true, onClick = go(onPrintPage))
+                                        OasisMenuItem("Add to Speed Dial", Icons.Rounded.AddCircleOutline, indent = true, onClick = go(onAddSpeedDialClick))
+                                    }
+                                } else {
+                                    OasisMenuItem("Add to Speed Dial", Icons.Rounded.AddCircleOutline, onClick = go(onAddSpeedDialClick))
+                                }
+                                if (canReopenTab) {
+                                    OasisMenuItem("Reopen closed tab", Icons.Rounded.Restore, onClick = go(onReopenTab))
+                                }
+                                OasisMenuItem("Bookmarks", Icons.Rounded.Bookmarks, onClick = go(onBookmarksClick))
+                                OasisMenuItem("History", Icons.Rounded.History, onClick = go(onHistoryClick))
+                                OasisMenuItem("Downloads", Icons.Rounded.Download, onClick = go(onDownloadManagerClick))
+                                OasisMenuItem("Settings", Icons.Rounded.Settings, onClick = go(onBrowserSettingsClick))
+                                OasisMenuItem("Home", Icons.Rounded.Language, onClick = go(onSpeedDialHomeClick))
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OasisBarContainer(modifier: Modifier, content: @Composable () -> Unit) {
+    val glass = LocalGlassTheme.current
+    if (glass.enabled) {
+        // Floating glass pane instead of a full-width slab, so the page shows around it.
+        Box(
+            modifier = modifier
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .glassCard(cornerRadius = 30.dp, emphasis = 0.7f)
+                .clip(RoundedCornerShape(30.dp))
+        ) { content() }
+    } else {
+        Surface(
+            modifier = modifier,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            tonalElevation = 6.dp,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) { content() }
     }
 }
 
@@ -369,22 +492,87 @@ private fun OasisActionButton(
     tint: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = containerColor,
-        modifier = modifier
-    ) {
+    val glass = LocalGlassTheme.current
+    if (glass.enabled) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = modifier
+                .glassPill(cornerRadius = 40.dp, emphasis = 0.45f, tint = glass.glowColor)
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint,
+                tint = glass.glowColor,
                 modifier = Modifier.size(20.dp)
             )
         }
+    } else {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = containerColor,
+            modifier = modifier
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisBottomBarPreview() {
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    OasisBottomBar(
+        addressInputState = androidx.compose.ui.text.input.TextFieldValue("https://example.com"),
+        onAddressValueChange = {},
+        canGoBack = false,
+        canGoForward = false,
+        tabsCount = 1,
+        pagerState = pagerState,
+        onBackClick = {},
+        onForwardClick = {},
+        onNavigate = {},
+        onTabsClick = {},
+        onSpeedDialHomeClick = {},
+        onBookmarkPageClick = {},
+        onBookmarksClick = {},
+        onHistoryClick = {},
+        onDownloadManagerClick = {},
+        onBrowserSettingsClick = {},
+        onNewTab = {}
+    )
+}
+
+
+
+/** One row of the Oasis menu. [indent] marks an entry inside a folded group; [trailing] is its expand arrow. */
+@Composable
+private fun OasisMenuItem(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    indent: Boolean = false,
+    trailing: ImageVector? = null
+) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        enabled = enabled,
+        onClick = onClick,
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        trailingIcon = trailing?.let { { Icon(it, contentDescription = null) } },
+        modifier = if (indent) Modifier.padding(start = 14.dp) else Modifier
+    )
 }

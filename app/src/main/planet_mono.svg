@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1130" width="1080" height="1130">
+<defs>
+<path id="star" d="M0,-1 Q0.11,-0.11 1,0 Q0.11,0.11 0,1 Q-0.11,0.11 -1,0 Q-0.11,-0.11 0,-1 Z"/>
+<clipPath id="ringFront"><rect x="-620" y="0" width="1240" height="140"/></clipPath>
+<path id="waterHalf" d="M527,846 L150,846 C110,852 70,862 70,875 C70,888 190,893 215,910 C160,915 137,925 137,935 C137,950 280,955 330,972 C260,977 215,987 215,998 C215,1012 360,1018 415,1032 C340,1038 310,1046 310,1056 C310,1070 430,1074 495,1087 C440,1092 420,1098 420,1104 C420,1110 480,1112 527,1112 Z"/>
+<clipPath id="waterClip"><use href="#waterHalf"/><use href="#waterHalf" transform="translate(1054 0) scale(-1 1)"/></clipPath>
+<linearGradient id="fade" x1="0" y1="846" x2="0" y2="1112" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0.55"/></linearGradient>
+<mask id="gap"><rect x="0" y="0" width="1080" height="1130" fill="#fff"/>
+<g transform="translate(540 517) rotate(-16.7)"><g clip-path="url(#ringFront)"><path d="M-564,0 A564,95 0 1 0 564,0 A564,95 0 1 0 -564,0 Z M-472,-17 A470,62 0 1 0 468,-17 A470,62 0 1 0 -472,-17 Z" fill="#000" stroke="#000" stroke-width="40" fill-rule="evenodd"/></g></g></mask>
+</defs>
+<path d="M161,850 A505,505 0 1 1 899,850" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" opacity="0.9"/>
+<g transform="translate(540 517) rotate(-16.7)"><path d="M-564,0 A564,95 0 1 0 564,0 A564,95 0 1 0 -564,0 Z M-472,-17 A470,62 0 1 0 468,-17 A470,62 0 1 0 -472,-17 Z" fill="#fff" fill-rule="evenodd"/></g>
+<circle cx="531" cy="551" r="270" fill="#fff" mask="url(#gap)"/>
+<g transform="translate(540 517) rotate(-16.7)"><g clip-path="url(#ringFront)"><path d="M-564,0 A564,95 0 1 0 564,0 A564,95 0 1 0 -564,0 Z M-472,-17 A470,62 0 1 0 468,-17 A470,62 0 1 0 -472,-17 Z" fill="#fff" fill-rule="evenodd"/></g></g>
+<g fill="#fff"><use href="#star" transform="translate(532 145) scale(93 116)"/><use href="#star" transform="translate(252 228) scale(33 36)"/><use href="#star" transform="translate(787 203) scale(31 35)"/><use href="#star" transform="translate(135 362) scale(22 25)"/><use href="#star" transform="translate(923 585) scale(25 27)"/><use href="#star" transform="translate(196 621) scale(10 11)"/><use href="#star" transform="translate(240 748) scale(6 6)"/><use href="#star" transform="translate(846 416) scale(6 6)"/></g>
+<g clip-path="url(#waterClip)"><rect x="40" y="840" width="1000" height="280" fill="url(#fade)"/></g>
+</svg>

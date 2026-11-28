@@ -1,5 +1,11 @@
 package com.mucephei.app.ui.screens.oasis
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
+import com.mucephei.app.ui.components.glassAccent
+import com.mucephei.app.theme.glassPill
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.theme.LocalGlassTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,10 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,12 +48,7 @@ fun OasisSpeedDialView(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().speedDialPane(24.dp, 0.7f)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -57,14 +58,14 @@ fun OasisSpeedDialView(
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = glassAccent().copy(alpha = 0.22f),
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.School,
+                            imageVector = Icons.Rounded.School,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = glassAccent(),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -73,7 +74,7 @@ fun OasisSpeedDialView(
                     Text(
                         text = "Oasis Speed Dial",
                         style = HandwritingTypography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -85,13 +86,13 @@ fun OasisSpeedDialView(
                 IconButton(
                     onClick = onAddEntryClick,
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp))
                         .size(40.dp)
+                        .glassPill(cornerRadius = 20.dp, emphasis = 0.45f)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = Icons.Rounded.Add,
                         contentDescription = "Add Speed Dial",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = glassAccent()
                     )
                 }
             }
@@ -107,13 +108,12 @@ fun OasisSpeedDialView(
             userScrollEnabled = false
         ) {
             items(entries) { entry ->
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onEntryClick(entry) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        .speedDialPane(20.dp, 0.4f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onEntryClick(entry) }
                 ) {
                     Column(
                         modifier = Modifier
@@ -140,12 +140,12 @@ fun OasisSpeedDialView(
                                                 .size(20.dp)
                                                 .clip(RoundedCornerShape(4.dp)),
                                             contentScale = ContentScale.Fit,
-                                            error = rememberVectorPainter(Icons.AutoMirrored.Filled.MenuBook),
-                                            placeholder = rememberVectorPainter(Icons.AutoMirrored.Filled.MenuBook)
+                                            error = rememberVectorPainter(Icons.AutoMirrored.Rounded.MenuBook),
+                                            placeholder = rememberVectorPainter(Icons.AutoMirrored.Rounded.MenuBook)
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
@@ -156,7 +156,7 @@ fun OasisSpeedDialView(
                             Text(
                                 text = entry.title,
                                 style = HandwritingTypography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -167,7 +167,7 @@ fun OasisSpeedDialView(
                                     modifier = Modifier.size(20.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Close,
+                                        imageVector = Icons.Rounded.Close,
                                         contentDescription = "Remove",
                                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                                         modifier = Modifier.size(14.dp)
@@ -187,13 +187,12 @@ fun OasisSpeedDialView(
             }
 
             item {
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onAddEntryClick() },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                        .speedDialPane(20.dp, 0.8f, tint = glassAccent())
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onAddEntryClick() }
                 ) {
                     Column(
                         modifier = Modifier
@@ -213,7 +212,7 @@ fun OasisSpeedDialView(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.Add,
+                                        imageVector = Icons.Rounded.Add,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
@@ -223,7 +222,7 @@ fun OasisSpeedDialView(
                             Text(
                                 text = "Add Speed Dial",
                                 style = HandwritingTypography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = glassAccent(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -241,3 +240,24 @@ fun OasisSpeedDialView(
         }
     }
 }
+
+/** Glass pane for speed dial tiles; a flat tonal pane when Glassify is off. */
+@Composable
+private fun Modifier.speedDialPane(corner: androidx.compose.ui.unit.Dp, emphasis: Float, tint: androidx.compose.ui.graphics.Color? = null): Modifier {
+    val glass = LocalGlassTheme.current
+    return if (glass.enabled) {
+        this.glassCard(cornerRadius = corner, emphasis = emphasis, tint = tint)
+    } else {
+        this
+            .clip(RoundedCornerShape(corner))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(corner))
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisSpeedDialViewPreview() {
+    OasisSpeedDialView(onEntryClick = {})
+}
+

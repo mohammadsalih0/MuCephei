@@ -1,8 +1,19 @@
 package com.mucephei.app.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -15,7 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.mucephei.app.ui.screens.oasis.OasisOpenRequest
+import com.mucephei.app.ui.components.swipeRightToOasis
 import com.mucephei.app.data.model.NoteTheme
 import com.mucephei.app.data.model.ThemePreset
 import com.mucephei.app.data.repository.NoteRepository
@@ -34,8 +49,11 @@ import kotlinx.coroutines.launch
 fun MainPagerContainer(
     repository: NoteRepository,
     p2pEngine: P2pSyncEngine,
-    initialWebUrl: String? = null,
-    currentPreset: ThemePreset = ThemePreset.SUNSET_WARMTH,
+    incomingOasisRequest: OasisOpenRequest? = null,
+    onIncomingOasisConsumed: () -> Unit = {},
+    incomingNoteId: String? = null,
+    onIncomingNoteConsumed: () -> Unit = {},
+    currentPreset: ThemePreset = ThemePreset.DESERT_DAWN,
     currentWallpaperUri: String? = null,
     currentBlurRadius: Float = 10f,
     currentWallpaperAlpha: Float = 0.72f,
@@ -62,64 +80,137 @@ fun MainPagerContainer(
     onExternalRequestConsumed: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
-    var oasisInitialUrl by remember { mutableStateOf<String?>(initialWebUrl) }
+    val initialWebUrl = incomingOasisRequest?.url
+    var oasisInitialUrl by remember { mutableStateOf<String?>(null) }
+    var oasisOpenRequest by remember { mutableStateOf<OasisOpenRequest?>(incomingOasisRequest) }
     val pagerState = rememberPagerState(
         pageCount = { 3 },
-        initialPage = if (initialWebUrl != null) 2 else 0
+        initialPage = if (incomingOasisRequest != null) 2 else 0
     )
 
-    var isSwipeActive by remember { mutableStateOf(false) }
+    // Pages are composed lazily. A normal start keeps Capsule and Haven ready (Haven is one swipe away), and
+    // Oasis is composed the first time it is opened. When the app is started from Oasis's own launcher icon (or
+    // by a link from another app) ONLY Oasis is composed, so the browser appears as fast as possible; Capsule
+    // and Haven are composed the first time the user moves towards them. Once a page has been composed it
+    // stays composed, so its state (scroll, tabs, chats, an open note) survives swiping away.
+    val startedInOasis = incomingOasisRequest != null
+    var capsuleVisited by remember { mutableStateOf(!startedInOasis) }
+    var havenVisited by remember { mutableStateOf(!startedInOasis) }
+    var oasisVisited by remember { mutableStateOf(startedInOasis) }
+    LaunchedEffect(pagerState.currentPage, pagerState.targetPage) {
+        for (p in intArrayOf(pagerState.currentPage, pagerState.targetPage)) {
+            when (p) {
+                0 -> capsuleVisited = true
+                1 -> havenVisited = true
+                2 -> oasisVisited = true
+            }
+        }
+    }
+    // How far from the current page a composed page can be: this is what the pager has to keep alive.
+    val keepAlivePages = run {
+        var far = 0
+        if (capsuleVisited) far = maxOf(far, kotlin.math.abs(0 - pagerState.currentPage))
+        if (havenVisited) far = maxOf(far, kotlin.math.abs(1 - pagerState.currentPage))
+        if (oasisVisited) far = maxOf(far, kotlin.math.abs(2 - pagerState.currentPage))
+        far
+    }
+    // First run: the introduction (currently disabled via IntroPrefs.FIRST_LAUNCH_INTRO_ENABLED; the code is kept).
+    val hintContext = LocalContext.current
+    var showIntro by remember {
+        mutableStateOf(initialWebUrl == null && com.mucephei.app.ui.intro.IntroPrefs.shouldAutoShow(hintContext))
+    }
+    var havenIntroSetup by remember { mutableStateOf<com.mucephei.app.ui.intro.AiSetup?>(null) }
+    fun openInOasis(url: String) {
+        oasisOpenRequest = OasisOpenRequest(url)
+        oasisVisited = true
+        scope.launch { pagerState.animateScrollToPage(2) }
+    }
+    LaunchedEffect(incomingOasisRequest?.nonce) {
+        incomingOasisRequest?.let {
+            oasisOpenRequest = it
+            oasisVisited = true
+            // Scroll in our own coroutine: consuming the request changes this effect's key and cancels it,
+            // which used to cancel the scroll to Oasis along with it.
+            scope.launch { pagerState.animateScrollToPage(2) }
+            onIncomingOasisConsumed()
+        }
+    }
+
+    val capsuleSwipeGuard = remember { com.mucephei.app.ui.components.CapsuleSwipeGuard() }
+
+    // The open note lives here, inside the pager, instead of on a separate screen. Swiping to Haven or
+    // Oasis and back finds the note exactly as it was, and Oasis keeps its tabs while a note is open.
+    var openNoteId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(incomingNoteId) {
+        incomingNoteId?.let {
+            openNoteId = it
+            onIncomingNoteConsumed()
+        }
+    }
+
     var havenIncomingRequest by remember { mutableStateOf<HavenRequest?>(null) }
     var havenIncomingPrompt by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(externalHavenRequest) {
         if (externalHavenRequest != null) {
             havenIncomingRequest = externalHavenRequest
+            scope.launch { pagerState.animateScrollToPage(1) }
             onExternalRequestConsumed()
-            pagerState.animateScrollToPage(1)
         }
     }
 
+    // The swipe watcher sits above the whole pager so it sees every touch first, whatever is underneath.
+    val sendToHaven = remember {
+        { text: String ->
+            havenIncomingRequest = HavenRequest.TextPrompt(text)
+            scope.launch { pagerState.animateScrollToPage(1) }
+            Unit
+        }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.mucephei.app.ui.components.LocalCapsuleSwipeGuard provides capsuleSwipeGuard,
+        com.mucephei.app.ui.components.LocalSendToHaven provides sendToHaven
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { _ ->
-                        // Allow swiping from literally everywhere across the screen for Capsule (0) and Haven (1).
-                        // Oasis (2) handles its own swiping at the bottom toolbar.
-                        isSwipeActive = pagerState.currentPage != 2
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (isSwipeActive && !pagerState.isScrollInProgress) {
-                            change.consume()
-                            scope.launch {
-                                // Maximum sensitivity allowed by the operating system (lowest threshold = 5f)
-                                val threshold = 5f
-                                val targetPage = when (pagerState.currentPage) {
-                                    0 -> if (dragAmount < -threshold) 1 else if (dragAmount > threshold) 2 else 0
-                                    1 -> if (dragAmount < -threshold) 2 else if (dragAmount > threshold) 0 else 1
-                                    else -> pagerState.currentPage
-                                }
-                                if (targetPage != pagerState.currentPage) {
-                                    pagerState.animateScrollToPage(targetPage)
-                                }
-                            }
-                        }
-                    },
-                    onDragEnd = { isSwipeActive = false },
-                    onDragCancel = { isSwipeActive = false }
-                )
-            }
+            .swipeRightToOasis(
+                guard = capsuleSwipeGuard,
+                enabled = { pagerState.currentPage == 0 && pagerState.settledPage == 0 }
+            ) { scope.launch { pagerState.animateScrollToPage(2) } }
     ) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = false,
-            beyondViewportPageCount = 2,
+            // Swipe anywhere between Capsule and Haven; Oasis keeps its own bottom-bar swipe.
+            userScrollEnabled = pagerState.settledPage != 2 && !capsuleSwipeGuard.locked,
+            beyondViewportPageCount = keepAlivePages,
             modifier = Modifier.fillMaxSize().preferredHighestRefreshRate()
         ) { page ->
+          // Every page stays composed while off screen, but only the page in view may take focus. Otherwise, when
+          // a focused view disappears (a browser tab opening or closing swaps the WebView), Compose hands focus to
+          // the first focusable thing in the tree, which can be Haven's input; the pager then scrolls to it, and the
+          // user is thrown to Haven. Properties set here are inherited by every focus target inside the page.
+          Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties {
+                    if (pagerState.currentPage != page && pagerState.targetPage != page) canFocus = false
+                },
+            propagateMinConstraints = true
+          ) {
             when (page) {
-                0 -> {
+                0 -> Box(modifier = Modifier.fillMaxSize()) {
+                    // Capsule stays composed (scroll, selection, search) while a note is open over it.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (openNoteId != null) Modifier
+                                    .graphicsLayer { alpha = 0f }
+                                    .clearAndSetSemantics { }
+                                else Modifier
+                            )
+                    ) {
                     Capsule(
                         repository = repository,
                         p2pEngine = p2pEngine,
@@ -133,8 +224,8 @@ fun MainPagerContainer(
                         fontScale = fontScale,
                         isGridView = isGridView,
                         isGlassifyEnabled = isGlassifyEnabled,
-                        onNoteSelected = onNoteSelected,
-                        onCreateNewNote = onCreateNewNote,
+                        onNoteSelected = { openNoteId = it },
+                        onCreateNewNote = { openNoteId = NEW_NOTE_ID },
                         onOpenBackupDialog = onOpenBackupDialog,
                         onCustomThemeExtracted = onCustomThemeExtracted,
                         onPresetSelected = onPresetSelected,
@@ -153,6 +244,23 @@ fun MainPagerContainer(
                             }
                         }
                     )
+                    }
+                    val noteToShow = openNoteId
+                    if (noteToShow != null) {
+                        Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                            NoteDetailScreen(
+                                noteId = if (noteToShow == NEW_NOTE_ID) null else noteToShow,
+                                repository = repository,
+                                p2pEngine = p2pEngine,
+                                onBack = { openNoteId = null },
+                                onNavigateToHaven = { request ->
+                                    havenIncomingRequest = request
+                                    scope.launch { pagerState.animateScrollToPage(1) }
+                                },
+                                backEnabled = pagerState.currentPage == 0
+                            )
+                        }
+                    }
                 }
                 1 -> {
                     Haven(
@@ -164,11 +272,10 @@ fun MainPagerContainer(
                             havenIncomingRequest = null
                             havenIncomingPrompt = null
                         },
+                        introSetup = havenIntroSetup,
+                        onIntroSetupConsumed = { havenIntroSetup = null },
                         onSearchWithOasis = { query ->
-                            oasisInitialUrl = "https://www.google.com/search?q=${Uri.encode(query)}"
-                            scope.launch {
-                                pagerState.animateScrollToPage(2)
-                            }
+                            openInOasis(com.mucephei.app.ui.screens.oasis.OasisSearch.urlFor(hintContext, query))
                         }
                     )
                 }
@@ -177,6 +284,7 @@ fun MainPagerContainer(
                         pagerState = pagerState,
                         repository = repository,
                         initialWebUrl = oasisInitialUrl,
+                        openRequest = oasisOpenRequest,
                         onNavigateToHaven = { request ->
                             havenIncomingRequest = request
                             scope.launch {
@@ -187,6 +295,90 @@ fun MainPagerContainer(
                     )
                 }
             }
+          }
+        }
+
+        // Swipe in from the left edge of Capsule to jump straight to Oasis. The strip is excluded
+        // from the system back gesture, so the swipe is not stolen by "back".
+        if (pagerState.settledPage == 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(28.dp)
+                    .systemGestureExclusion()
+                    .pointerInput(Unit) {
+                        var travelled = 0f
+                        var fired = false
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                travelled = 0f
+                                fired = false
+                            },
+                            onDragEnd = { travelled = 0f },
+                            onDragCancel = { travelled = 0f },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                travelled += amount
+                                if (!fired && travelled > 56.dp.toPx()) {
+                                    fired = true
+                                    scope.launch { pagerState.animateScrollToPage(2) }
+                                }
+                            }
+                        )
+                    }
+            )
+        }
+
+        // Two gentle one-time swipe tips (Capsule, then Oasis). They never take touches.
+        com.mucephei.app.ui.intro.SwipeTutorialOverlay(
+            pagerState = pagerState,
+            blocked = showIntro,
+            noteOpen = openNoteId != null
+        )
+
+        if (showIntro) {
+            com.mucephei.app.ui.intro.IntroDialog(
+                onPresetSelected = onPresetSelected,
+                onAutoNightModeToggled = onAutoNightModeToggled,
+                onFinished = { setup ->
+                    showIntro = false
+                    if (setup != com.mucephei.app.ui.intro.AiSetup.LATER) {
+                        havenIntroSetup = setup
+                        scope.launch { pagerState.animateScrollToPage(1) }
+                    }
+                }
+            )
         }
     }
+    }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MainPagerContainerPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember {
+        androidx.room.Room.inMemoryDatabaseBuilder(context, com.mucephei.app.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+    val repo = remember { NoteRepository(context, db.noteDao()) }
+    val p2p = remember { P2pSyncEngine(db.noteDao(), repo.mediaDirectory) }
+    com.mucephei.app.theme.GlassMaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(),
+        typography = androidx.compose.material3.Typography(),
+        glassify = true
+    ) {
+        MainPagerContainer(
+            repository = repo,
+            p2pEngine = p2p,
+            onNoteSelected = {},
+            onCreateNewNote = {},
+            onOpenBackupDialog = {},
+            onCustomThemeExtracted = {}
+        )
+    }
+}
+
+private const val NEW_NOTE_ID = "new"

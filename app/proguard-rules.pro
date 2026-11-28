@@ -35,3 +35,18 @@
 -keepattributes InnerClasses,Signature,EnclosingMethod
 -dontwarn kotlinx.coroutines.**
 -dontwarn sun.misc.Unsafe
+
+# Preferences hold Gson JSON written with these names: never let R8 rename what is stored on the phone.
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep class com.mucephei.app.ui.screens.oasis.** { *; }
+-keep class com.mucephei.app.ui.screens.ChatMessage { *; }
+
+# WebRTC (native code looks these classes up by name)
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+
+# WebRTC's native code also looks up classes from the bundled jni_zero library
+-keep class org.jni_zero.** { *; }
+-dontwarn org.jni_zero.**

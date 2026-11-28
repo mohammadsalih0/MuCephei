@@ -17,7 +17,41 @@ import java.io.File
 import java.io.FileNotFoundException
 
 object ModelManager {
-    var activeEngine: LLMEngine? = null
+    /** The on-device model, when one is loaded. */
+    var localEngine: LLMEngine? = null
+
+    /** A remote provider (Anthropic, Gemini, ...), set while the user has "Use remote AI" on. */
+    @Volatile
+    var remoteEngine: LLMEngine? = null
+
+    /**
+     * What the AI features talk to. A remote engine wins while it is switched on; assigning keeps
+     * the old meaning (loading or unloading the on-device model).
+     */
+    var activeEngine: LLMEngine?
+        get() = remoteEngine ?: localEngine
+        set(value) {
+            localEngine = value
+        }
+
+    /**
+     * Really stops a running generation. The engines have no cancel call: a cloud request is cut by closing its
+     * connection, an on-device model by releasing it. The on-device engine is then forgotten, so the next feature
+     * that needs it reloads the saved model instead of talking to a released one (which never answers).
+     */
+    fun stopGeneration() {
+        try {
+            val remote = remoteEngine
+            if (remote != null) {
+                remote.unloadModel()
+            } else {
+                localEngine?.unloadModel()
+                localEngine = null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
 }
 
 data class LocalModelInfo(
@@ -136,8 +170,8 @@ object ModelUtils {
     }
 
     fun scanAppFilesModels(context: Context): List<LocalModelInfo> {
-        val dir = context.filesDir
-        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        val dir = try { context.filesDir } catch (_: Exception) { null }
+        if (dir == null || !dir.exists() || !dir.isDirectory) return emptyList()
 
         val files = dir.listFiles { _, name ->
             val ext = name.substringAfterLast('.', "").lowercase()
@@ -212,8 +246,9 @@ object ModelUtils {
     }
 
     fun checkExistingAppFile(context: Context, fileName: String): File? {
-        val file = File(context.filesDir, fileName)
-        if (file.exists() && file.length() > 0L) return file
+        val filesDir = try { context.filesDir } catch (_: Exception) { null }
+        val file = if (filesDir != null) File(filesDir, fileName) else null
+        if (file != null && file.exists() && file.length() > 0L) return file
 
         val extDir = getAppExternalModelsDir(context)
         if (extDir != null) {
@@ -332,7 +367,7 @@ class ModelOperation(private val context: Context) {
     private val dynamicModelManager = DynamicModelManager(context)
 
     val llmInference: LlmInference?
-        get() = (ModelManager.activeEngine as? MediaPipeEngine)?.llmInference
+        get() = (ModelManager.localEngine as? MediaPipeEngine)?.llmInference
 
     suspend fun loadModel(targetFile: File? = null) = withContext(Dispatchers.IO) {
         val modelFile = targetFile ?: findFirstAvailableModel()
@@ -348,10 +383,15 @@ class ModelOperation(private val context: Context) {
         val extensions = setOf("bin", "task", "litertlm", "pte", "gguf")
 
         // 1. Check internal app files
-        val appFile = context.filesDir.listFiles { _, name ->
-            val ext = name.substringAfterLast('.', "").lowercase()
-            ext in extensions
-        }?.firstOrNull()
+        val filesDir = try { context.filesDir } catch (_: Exception) { null }
+        val appFile = if (filesDir != null) {
+            filesDir.listFiles { _, name ->
+                val ext = name.substringAfterLast('.', "").lowercase()
+                ext in extensions
+            }?.firstOrNull()
+        } else {
+            null
+        }
         if (appFile != null && appFile.length() > 0L) return appFile
 
         // 2. Check app external files (Android/data/<package>/files/Models)

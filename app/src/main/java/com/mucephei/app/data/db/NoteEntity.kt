@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.mucephei.app.data.model.MediaItem
 import com.mucephei.app.data.model.Note
+import com.mucephei.app.data.model.NoteLocation
 import com.mucephei.app.data.model.NoteTheme
 import com.mucephei.app.data.model.ReactionSticker
 import com.mucephei.app.data.model.TodoProgress
@@ -25,7 +26,11 @@ data class NoteEntity(
     val stickers: List<ReactionSticker>,
     val theme: NoteTheme?,
     val version: Long,
-    val deleted: Boolean
+    val deleted: Boolean,
+    val tags: List<String>? = null,
+    val folder: String? = null,
+    val location: NoteLocation? = null,
+    val sourceApp: String? = null
 ) {
     fun toNote(): Note {
         return Note(
@@ -43,7 +48,11 @@ data class NoteEntity(
             stickers = stickers,
             theme = theme,
             version = version,
-            deleted = deleted
+            deleted = deleted,
+            tags = tags,
+            folder = folder,
+            location = location,
+            sourceApp = sourceApp
         )
     }
 
@@ -64,7 +73,11 @@ data class NoteEntity(
                 stickers = note.stickers,
                 theme = note.theme,
                 version = note.version,
-                deleted = note.deleted
+                deleted = note.deleted,
+                tags = note.tags,
+                folder = note.folder,
+                location = note.location,
+                sourceApp = note.sourceApp
             )
         }
     }

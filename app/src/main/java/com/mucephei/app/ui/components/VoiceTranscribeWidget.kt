@@ -1,5 +1,11 @@
 package com.mucephei.app.ui.components
 
+import com.mucephei.app.theme.glassPill
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.theme.LocalGlassTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.height
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -27,9 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -109,26 +115,22 @@ fun VoiceTranscribeWidget(
 
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    val transition = rememberInfiniteTransition(label = "transcribe_waveform")
-    val wave1 by transition.animateFloat(
-        initialValue = 0.3f,
+    val transition = rememberInfiniteTransition(label = "transcribe_pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0.55f,
         targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(400, easing = LinearEasing), RepeatMode.Reverse),
-        label = "tw1",
+        animationSpec = infiniteRepeatable(tween(750, easing = LinearEasing), RepeatMode.Reverse),
+        label = "tpulse",
     )
-    val wave2 by transition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 0.2f,
-        animationSpec = infiniteRepeatable(tween(550, easing = LinearEasing), RepeatMode.Reverse),
-        label = "tw2",
-    )
-    val wave3 by transition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.9f,
-        animationSpec = infiniteRepeatable(tween(350, easing = LinearEasing), RepeatMode.Reverse),
-        label = "tw3",
-    )
-
+    // Speech level reported by the recogniser -> scrolling waveform
+    var rmsLevel by remember { mutableStateOf(0f) }
+    var levels by remember { mutableStateOf(List(WAVE_LEVELS_T) { 0f }) }
+    LaunchedEffect(isRecording) {
+        while (isRecording) {
+            levels = levels.drop(1) + rmsLevel
+            delay(70.milliseconds)
+        }
+    }
     // Timer effect
     LaunchedEffect(isRecording) {
         while (isRecording) {
@@ -146,6 +148,8 @@ fun VoiceTranscribeWidget(
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            // Use the on-device speech pack whenever it exists, so dictation also works without a connection.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             if (lang.code == "auto") {
                 putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", true)
             }
@@ -169,6 +173,7 @@ fun VoiceTranscribeWidget(
 
             val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
             speechRecognizer = recognizer
+            var hardErrors = 0
 
             val listener = object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -179,7 +184,9 @@ fun VoiceTranscribeWidget(
                     if (isRecording) statusText = "Transcribing live..."
                 }
 
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    rmsLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                }
 
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
@@ -189,16 +196,46 @@ fun VoiceTranscribeWidget(
 
                 override fun onError(error: Int) {
                     if (!isRecording) return
-                    statusText = "Listening..."
-                    coroutineScope.launch {
-                        delay(300.milliseconds)
-                        if (isRecording) {
-                            safeStartListening(speechRecognizer, selectedLanguage)
+                    // "No speech" and "no match" are normal pauses; anything else means the speech pack or
+                    // connection is the problem, and retrying forever in silence just looks broken.
+                    val hard = error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == 11 /* ERROR_SERVER_DISCONNECTED */ ||
+                        error == 12 /* ERROR_LANGUAGE_NOT_SUPPORTED */ ||
+                        error == 13 /* ERROR_LANGUAGE_UNAVAILABLE */
+                    if (!hard) {
+                        hardErrors = 0
+                        statusText = "Listening..."
+                        coroutineScope.launch {
+                            delay(300.milliseconds)
+                            if (isRecording) safeStartListening(speechRecognizer, selectedLanguage)
+                        }
+                        return
+                    }
+                    hardErrors++
+                    if (hardErrors == 1 && android.os.Build.VERSION.SDK_INT >= 33) {
+                        // Ask Android to fetch this language's offline pack; it keeps working offline afterwards.
+                        try {
+                            speechRecognizer?.triggerModelDownload(createRecognizerIntent(selectedLanguage))
+                            statusText = "Downloading the ${selectedLanguage.label} offline speech pack\u2026"
+                        } catch (e: Exception) {
+                            statusText = "${selectedLanguage.label} needs an internet connection or its offline speech pack"
+                        }
+                    } else {
+                        statusText = "${selectedLanguage.label} dictation is unavailable offline. Install its pack in " +
+                            "Settings > Google > Voice > Offline speech recognition."
+                    }
+                    if (hardErrors < 4) {
+                        coroutineScope.launch {
+                            delay(1500.milliseconds)
+                            if (isRecording) safeStartListening(speechRecognizer, selectedLanguage)
                         }
                     }
                 }
 
                 override fun onResults(results: Bundle?) {
+                    hardErrors = 0
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty()) {
                         val fullText = matches[0]
@@ -305,118 +342,178 @@ fun VoiceTranscribeWidget(
         onCancel()
     }
 
-    Box(
+    val glass = LocalGlassTheme.current
+    val accent = glassAccent()
+    val liveRed = Color(0xFFFF5A5F)
+    val paneShape = RoundedCornerShape(28.dp)
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f))
-            .border(1.5.dp, primaryColor.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .then(
+                if (glass.enabled) {
+                    Modifier.glassCard(cornerRadius = 28.dp, emphasis = 0.9f, tint = accent)
+                } else {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f), paneShape)
+                        .border(1.5.dp, primaryColor.copy(alpha = 0.4f), paneShape)
+                }
+            )
+            .clip(paneShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { cancelRecording() }, modifier = Modifier.size(32.dp)) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Cancel", tint = MaterialTheme.colorScheme.error)
-                }
-                Spacer(modifier = Modifier.width(2.dp))
+            // Cancel
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .then(
+                        if (glass.enabled) Modifier.glassPill(cornerRadius = 20.dp, emphasis = 0.3f)
+                        else Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    )
+                    .clip(CircleShape)
+                    .clickable { cancelRecording() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Cancel",
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            // Pulsing live light
+            Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(primaryColor),
+                        .size(30.dp)
+                        .graphicsLayer(scaleX = pulse, scaleY = pulse, alpha = 0.30f * pulse)
+                        .background(liveRed, CircleShape),
+                )
+                Box(modifier = Modifier.size(11.dp).background(liveRed, CircleShape))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusText,
+                    style = HandwritingTypography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = formatTime(secondsElapsed),
+                    style = HandwritingTypography.labelMedium,
+                    color = accent,
+                )
+            }
+            // Done
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .background(accent.copy(alpha = 0.88f), RoundedCornerShape(22.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable { stopAndSave() }
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Done,
+                    contentDescription = "Done Transcribing",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Column {
+                Text("Done", style = HandwritingTypography.titleSmall, color = Color.White)
+            }
+        }
+
+        // Live level + language
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LiveWaveform(
+                levels = levels,
+                start = accent,
+                end = liveRed,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp),
+            )
+            Box {
+                Row(
+                    modifier = Modifier
+                        .then(
+                            if (glass.enabled) Modifier.glassPill(cornerRadius = 16.dp, emphasis = 0.3f, tint = accent)
+                            else Modifier.background(primaryColor.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { isLanguageMenuExpanded = true }
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = statusText,
-                        style = HandwritingTypography.titleMedium,
+                        text = selectedLanguage.label,
+                        style = HandwritingTypography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = formatTime(secondsElapsed),
-                            style = HandwritingTypography.labelMedium,
-                            color = primaryColor,
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDropDown,
+                        contentDescription = "Select Language",
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = isLanguageMenuExpanded,
+                    onDismissRequest = { isLanguageMenuExpanded = false },
+                ) {
+                    availableLanguages.forEach { lang ->
+                        DropdownMenuItem(
+                            text = { Text(lang.label, style = HandwritingTypography.labelMedium) },
+                            onClick = {
+                                selectedLanguage = lang
+                                isLanguageMenuExpanded = false
+                            },
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        // Language Selector Chip
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(primaryColor.copy(alpha = 0.15f))
-                                    .clickable { isLanguageMenuExpanded = true }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = selectedLanguage.label,
-                                    style = HandwritingTypography.labelSmall,
-                                    color = primaryColor,
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Select Language",
-                                    tint = primaryColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = isLanguageMenuExpanded,
-                                onDismissRequest = { isLanguageMenuExpanded = false },
-                            ) {
-                                availableLanguages.forEach { lang ->
-                                    DropdownMenuItem(
-                                        text = { Text(lang.label, style = HandwritingTypography.labelMedium) },
-                                        onClick = {
-                                            selectedLanguage = lang
-                                            isLanguageMenuExpanded = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
+        }
 
-            Canvas(modifier = Modifier.size(width = 36.dp, height = 24.dp)) {
-                val barWidth = 3.dp.toPx()
-                val gap = 4.dp.toPx()
-                val maxH = size.height
-
-                val heights = listOf(wave1, wave2, wave3, wave1 * 0.8f)
-                heights.forEachIndexed { idx, factor ->
-                    val h = maxH * factor
-                    drawRect(
-                        color = primaryColor,
-                        topLeft = Offset(idx * (barWidth + gap), (maxH - h) / 2f),
-                        size = Size(barWidth, h),
-                    )
-                }
-            }
-
-            Button(
-                onClick = { stopAndSave() },
-                colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.2f), contentColor = primaryColor),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Icon(imageVector = Icons.Default.Done, contentDescription = "Done Transcribing", tint = primaryColor)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Done", style = HandwritingTypography.labelMedium)
-            }
+        // What is being heard right now
+        if (currentUtteranceText.isNotBlank()) {
+            Text(
+                text = currentUtteranceText.trim(),
+                style = HandwritingTypography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
         }
     }
 }
+
+private const val WAVE_LEVELS_T = 40
 
 private fun formatTime(seconds: Int): String {
     val m = seconds / 60
     val s = seconds % 60
     return String.format(Locale.getDefault(), "%02d:%02d", m, s)
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun VoiceTranscribeWidgetPreview() {
+    VoiceTranscribeWidget(onTextSegment = {}, onTranscriptionComplete = {}, onCancel = {})
+}
+

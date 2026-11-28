@@ -5,22 +5,54 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PostAdd
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mucephei.app.theme.HandwritingTypography
+import com.mucephei.app.theme.LocalGlassTheme
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.theme.glassPill
 
 @Composable
 fun TextSelectionToolbar(
@@ -34,11 +66,12 @@ fun TextSelectionToolbar(
     onAppendToLastNote: () -> Unit,
     onSearchWithOasis: () -> Unit,
     modifier: Modifier = Modifier,
+    onAskAi: () -> Unit = {},
     disabledForever: Boolean = false,
     orientation: String = "HORIZONTAL",
     transparency: Float = 0.95f,
     sizePreset: String = "MEDIUM",
-    functionOrder: List<String> = listOf("new_note", "append_note", "summarize", "analyze", "define", "search_oasis"),
+    functionOrder: List<String> = listOf("ask_ai", "new_note", "append_note", "summarize", "analyze", "define", "search_oasis"),
     disabledFunctions: Set<String> = emptySet(),
     noAutoPopupAtAll: Boolean = false
 ) {
@@ -46,19 +79,19 @@ fun TextSelectionToolbar(
     val effectiveVisible = visible && selectedText.isNotBlank()
 
     val cornerRadius = when (sizePreset) {
-        "SMALL" -> 16.dp
+        "SMALL" -> 20.dp
         "LARGE" -> 32.dp
-        else -> 24.dp
+        else -> 26.dp
     }
     val paddingHorizontal = when (sizePreset) {
-        "SMALL" -> 8.dp
-        "LARGE" -> 16.dp
-        else -> 12.dp
+        "SMALL" -> 10.dp
+        "LARGE" -> 18.dp
+        else -> 14.dp
     }
     val paddingVertical = when (sizePreset) {
-        "SMALL" -> 4.dp
-        "LARGE" -> 12.dp
-        else -> 8.dp
+        "SMALL" -> 6.dp
+        "LARGE" -> 14.dp
+        else -> 10.dp
     }
     val textSize = when (sizePreset) {
         "SMALL" -> HandwritingTypography.labelSmall
@@ -71,9 +104,9 @@ fun TextSelectionToolbar(
         else -> 16.dp
     }
     val spacing = when (sizePreset) {
-        "SMALL" -> 4.dp
-        "LARGE" -> 8.dp
-        else -> 6.dp
+        "SMALL" -> 6.dp
+        "LARGE" -> 10.dp
+        else -> 8.dp
     }
 
     AnimatedVisibility(
@@ -82,48 +115,50 @@ fun TextSelectionToolbar(
         exit = fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier
     ) {
-        Surface(
-            shape = RoundedCornerShape(cornerRadius),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = transparency),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                    RoundedCornerShape(cornerRadius)
-                )
+        ToolbarContainer(
+            cornerRadius = cornerRadius,
+            transparency = transparency,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = paddingHorizontal, vertical = paddingVertical)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = toolbarAccent(0),
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Actions",
                         style = textSize,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(24.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close Toolbar",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 val orderedActions = functionOrder.filter { it !in disabledFunctions }
 
@@ -134,7 +169,7 @@ fun TextSelectionToolbar(
                     ) {
                         orderedActions.forEach { key ->
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                ActionChipByKey(
+                                ActionPillByKey(
                                     key = key,
                                     textSize = textSize,
                                     iconSize = iconSize,
@@ -143,6 +178,7 @@ fun TextSelectionToolbar(
                                     onDefine = onDefineWithHaven,
                                     onNewNote = onAddToNewNote,
                                     onAppendNote = onAppendToLastNote,
+                                    onAskAi = onAskAi,
                                     onSearchOasis = onSearchWithOasis
                                 )
                             }
@@ -157,7 +193,7 @@ fun TextSelectionToolbar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         orderedActions.forEach { key ->
-                            ActionChipByKey(
+                            ActionPillByKey(
                                 key = key,
                                 textSize = textSize,
                                 iconSize = iconSize,
@@ -166,6 +202,7 @@ fun TextSelectionToolbar(
                                 onDefine = onDefineWithHaven,
                                 onNewNote = onAddToNewNote,
                                 onAppendNote = onAppendToLastNote,
+                                onAskAi = onAskAi,
                                 onSearchOasis = onSearchWithOasis
                             )
                         }
@@ -176,73 +213,106 @@ fun TextSelectionToolbar(
     }
 }
 
+/** Accent colours for the three action groups. They follow the glow colours (wallpaper-derived when set). */
 @Composable
-private fun ActionChipByKey(
+private fun toolbarAccent(group: Int): Color {
+    val glass = LocalGlassTheme.current
+    val scheme = MaterialTheme.colorScheme
+    val a = if (glass.enabled) glass.glowColor else scheme.primary
+    val b = if (glass.enabled) glass.glowSecondaryColor else scheme.secondary
+    return when (group) {
+        0 -> a
+        1 -> b
+        else -> lerp(a, b, 0.5f)
+    }
+}
+
+@Composable
+private fun ToolbarContainer(
+    cornerRadius: Dp,
+    transparency: Float,
+    modifier: Modifier,
+    content: @Composable () -> Unit
+) {
+    val glass = LocalGlassTheme.current
+    val shape = RoundedCornerShape(cornerRadius)
+    if (glass.enabled) {
+        // "Toolbar Transparency" setting still applies: higher opacity adds a solid backing.
+        val backing = MaterialTheme.colorScheme.surface.copy(alpha = ((transparency - 0.5f) * 1.6f).coerceIn(0f, 0.9f))
+        Box(
+            modifier = modifier
+                .background(backing, shape)
+                .glassCard(cornerRadius = cornerRadius, emphasis = 0.8f)
+                .clip(shape)
+        ) { content() }
+    } else {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = transparency),
+            tonalElevation = 8.dp,
+            shadowElevation = 10.dp,
+            modifier = modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), shape)
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ToolbarPill(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    textSize: TextStyle,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalGlassTheme.current
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .then(
+                if (glass.enabled) Modifier.glassPill(cornerRadius = 22.dp, emphasis = 0.55f, tint = tint)
+                else Modifier.background(tint.copy(alpha = 0.18f), shape)
+            )
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        Spacer(modifier = Modifier.width(7.dp))
+        Text(
+            text = label,
+            style = textSize,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ActionPillByKey(
     key: String,
-    textSize: androidx.compose.ui.text.TextStyle,
-    iconSize: androidx.compose.ui.unit.Dp,
+    textSize: TextStyle,
+    iconSize: Dp,
     onSummarize: () -> Unit,
     onAnalyze: () -> Unit,
     onDefine: () -> Unit,
     onNewNote: () -> Unit,
     onAppendNote: () -> Unit,
+    onAskAi: () -> Unit,
     onSearchOasis: () -> Unit
 ) {
     when (key) {
-        "summarize" -> AssistChip(
-            onClick = onSummarize,
-            label = { Text("Haven: Summarize", style = textSize) },
-            leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        )
-        "analyze" -> AssistChip(
-            onClick = onAnalyze,
-            label = { Text("Haven: Analyze", style = textSize) },
-            leadingIcon = { Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        )
-        "define" -> AssistChip(
-            onClick = onDefine,
-            label = { Text("Haven: Define", style = textSize) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        )
-        "new_note" -> AssistChip(
-            onClick = onNewNote,
-            label = { Text("New Note", style = textSize) },
-            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        )
-        "append_note" -> AssistChip(
-            onClick = onAppendNote,
-            label = { Text("Append to Note", style = textSize) },
-            leadingIcon = { Icon(Icons.Default.PostAdd, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-        )
-        "search_oasis" -> AssistChip(
-            onClick = onSearchOasis,
-            label = { Text("Search Oasis", style = textSize) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(iconSize)) },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                labelColor = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-        )
+        "ask_ai" -> ToolbarPill("Ask AI", AppIcons.Sparkles, toolbarAccent(0), textSize, iconSize, onAskAi)
+        "summarize" -> ToolbarPill("Haven: Summarize", Icons.Rounded.AutoAwesome, toolbarAccent(0), textSize, iconSize, onSummarize)
+        "analyze" -> ToolbarPill("Haven: Analyze", Icons.Rounded.Psychology, toolbarAccent(0), textSize, iconSize, onAnalyze)
+        "define" -> ToolbarPill("Haven: Define", Icons.AutoMirrored.Rounded.MenuBook, toolbarAccent(0), textSize, iconSize, onDefine)
+        "new_note" -> ToolbarPill("New Note", Icons.Rounded.Add, toolbarAccent(1), textSize, iconSize, onNewNote)
+        "append_note" -> ToolbarPill("Append to Note", Icons.Rounded.PostAdd, toolbarAccent(1), textSize, iconSize, onAppendNote)
+        "search_oasis" -> ToolbarPill("Search Oasis", Icons.Rounded.Search, toolbarAccent(2), textSize, iconSize, onSearchOasis)
     }
 }
 
@@ -253,7 +323,10 @@ fun ImageSelectionToolbar(
     onDismiss: () -> Unit,
     onSendToCapsule: () -> Unit,
     onSetAsWallpaper: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCopyImage: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    onAppendToNote: (() -> Unit)? = null
 ) {
     AnimatedVisibility(
         visible = visible && imageUrl.isNotBlank(),
@@ -261,86 +334,114 @@ fun ImageSelectionToolbar(
         exit = fadeOut() + slideOutVertically { -it / 2 },
         modifier = modifier
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                    RoundedCornerShape(24.dp)
-                )
+        ToolbarContainer(
+            cornerRadius = 26.dp,
+            transparency = 0.95f,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Image Actions",
                         style = HandwritingTypography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(24.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close Toolbar",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
+                // Equal-width pills in pairs, so no label is ever cut: Download first, then the options that put the
+                // image in Capsule, then the wallpaper.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (onDownload != null) {
+                        ToolbarPill(
+                            label = "Download",
+                            icon = Icons.Rounded.Download,
+                            tint = toolbarAccent(2),
+                            textSize = HandwritingTypography.labelMedium,
+                            iconSize = 16.dp,
+                            onClick = onDownload,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (onCopyImage != null) {
+                        ToolbarPill(
+                            label = "Copy",
+                            icon = Icons.Rounded.ContentCopy,
+                            tint = toolbarAccent(2),
+                            textSize = HandwritingTypography.labelMedium,
+                            iconSize = 16.dp,
+                            onClick = onCopyImage,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ToolbarPill(
+                        label = "Send to Capsule",
+                        icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                        tint = toolbarAccent(0),
+                        textSize = HandwritingTypography.labelMedium,
+                        iconSize = 16.dp,
                         onClick = onSendToCapsule,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.NoteAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                    )
+                    if (onAppendToNote != null) {
+                        ToolbarPill(
+                            label = "Append to Note",
+                            icon = Icons.Rounded.PostAdd,
+                            tint = toolbarAccent(1),
+                            textSize = HandwritingTypography.labelMedium,
+                            iconSize = 16.dp,
+                            onClick = onAppendToNote,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Send to Capsule", style = HandwritingTypography.labelMedium)
-                    }
-
-                    Button(
-                        onClick = onSetAsWallpaper,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.Default.Wallpaper,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Set as Wallpaper", style = HandwritingTypography.labelMedium)
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                ToolbarPill(
+                    label = "Set as Wallpaper",
+                    icon = Icons.Rounded.Wallpaper,
+                    tint = toolbarAccent(1),
+                    textSize = HandwritingTypography.labelMedium,
+                    iconSize = 16.dp,
+                    onClick = onSetAsWallpaper,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ImageSelectionToolbarPreview() {
+    ImageSelectionToolbar(
+        visible = true,
+        imageUrl = "url",
+        onDismiss = {},
+        onSendToCapsule = {},
+        onSetAsWallpaper = {}
+    )
+}
+

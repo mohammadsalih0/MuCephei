@@ -1,5 +1,7 @@
 package com.mucephei.app.ui.screens
 
+import com.mucephei.app.theme.glassPill
+import com.mucephei.app.ui.components.GlassPhotoViewer
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import com.mucephei.app.ui.components.floatingBackingCircle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -31,30 +34,40 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import com.mucephei.app.ui.components.blockCapsuleSwipe
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import com.mucephei.app.ui.components.AttachedAudioTranscribeDialog
 import com.mucephei.app.ui.components.ThemedActionButton
 import com.mucephei.app.ui.components.ThemedActionTextButton
 import com.mucephei.app.ui.components.VoiceTranscribeWidget
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,8 +86,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
+import com.mucephei.app.data.model.tagList
+import com.mucephei.app.theme.LocalGlassTheme
+import com.mucephei.app.theme.glassCard
+import com.mucephei.app.ui.components.MoveToFolderDialog
+import com.mucephei.app.ui.components.TagEditorRow
+import com.mucephei.app.ui.components.TextInputDialog
+import com.mucephei.app.ui.components.buildFolderGroups
+import com.mucephei.app.util.normalizeTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.mucephei.app.ui.components.ChecklistChip
+import com.mucephei.app.ui.components.NoteBodyEditor
+import com.mucephei.app.util.checklistProgress
+import com.mucephei.app.util.toggleChecklistAtCursor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,7 +123,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.horizontalScroll
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.mucephei.app.data.model.MediaItem
 import com.mucephei.app.data.model.MediaItemType
 import com.mucephei.app.data.model.MediaMetadata
@@ -130,7 +161,9 @@ fun NoteDetailScreen(
     repository: NoteRepository,
     p2pEngine: P2pSyncEngine,
     onBack: () -> Unit,
-    onNavigateToHaven: ((HavenRequest) -> Unit)? = null
+    onNavigateToHaven: ((HavenRequest) -> Unit)? = null,
+    /** False while another page of the pager is showing, so Back is not taken from it. */
+    backEnabled: Boolean = true
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -149,6 +182,58 @@ fun NoteDetailScreen(
     }
 
     var currentNote by remember { mutableStateOf(Note(title = "", bodyText = "")) }
+    var showAiActions by remember { mutableStateOf(false) }
+    var previewMode by remember { mutableStateOf(false) }
+    val noteScroll = rememberScrollState()
+    // The floating buttons step aside while you read forward or select text, and return when you scroll back.
+    var actionsHidden by remember { mutableStateOf(false) }
+    LaunchedEffect(noteScroll) {
+        var anchor = noteScroll.value
+        snapshotFlow { noteScroll.value }.collect { v ->
+            val atEnd = noteScroll.maxValue > 0 && v >= noteScroll.maxValue - 4
+            when {
+                v - anchor > 40 && !atEnd -> { actionsHidden = true; anchor = v }
+                anchor - v > 40 || v == 0 || atEnd -> { actionsHidden = false; anchor = v }
+            }
+        }
+    }
+    // An image on the clipboard: offers a "Paste image" button (never read until it is tapped).
+    var clipHasImage by remember { mutableStateOf(com.mucephei.app.ui.components.ImageClipboard.hasImage(context)) }
+    var pasteDismissed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val listener = android.content.ClipboardManager.OnPrimaryClipChangedListener {
+            com.mucephei.app.ui.components.ImageClipboard.onClipChanged(context)
+            clipHasImage = com.mucephei.app.ui.components.ImageClipboard.hasImage(context)
+            pasteDismissed = false
+        }
+        cm.addPrimaryClipChangedListener(listener)
+        // Copying in another app does not call the listener while this one is in the background: look again on return.
+        val owner = context as? androidx.lifecycle.LifecycleOwner
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                com.mucephei.app.ui.components.ImageClipboard.onClipChanged(context)
+                val now = com.mucephei.app.ui.components.ImageClipboard.hasImage(context)
+                if (now != clipHasImage) pasteDismissed = false
+                clipHasImage = now
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose {
+            cm.removePrimaryClipChangedListener(listener)
+            owner?.lifecycle?.removeObserver(observer)
+        }
+    }
+    var showGenerateImage by remember { mutableStateOf(false) }
+    val swipeGuard = com.mucephei.app.ui.components.LocalCapsuleSwipeGuard.current
+
+    // Body editor state keeps the cursor; currentNote.bodyText stays the source of truth for saving.
+    var bodyTfv by remember { mutableStateOf(TextFieldValue("")) }
+    LaunchedEffect(currentNote.bodyText) {
+        if (bodyTfv.text != currentNote.bodyText) {
+            bodyTfv = TextFieldValue(currentNote.bodyText, TextRange(currentNote.bodyText.length))
+        }
+    }
     var isDrawingMode by remember { mutableStateOf(false) }
     var isVoiceRecorderActive by remember { mutableStateOf(false) }
     var isVoiceTranscribeActive by remember { mutableStateOf(false) }
@@ -156,34 +241,54 @@ fun NoteDetailScreen(
     var activeLightboxMedia by remember { mutableStateOf<MediaItem?>(null) }
     var activeVideoMedia by remember { mutableStateOf<MediaItem?>(null) }
     var selectedMediaForOptions by remember { mutableStateOf<MediaItem?>(null) }
-    var transcribingAudioMedia by remember { mutableStateOf<MediaItem?>(null) }
 
-    val drawingPaths = remember { mutableStateListOf<Pair<Path, Color>>() }
-    var currentPath by remember { mutableStateOf<Path?>(null) }
+    /** Puts an attached photo into the text at the cursor (see InlineImageTokens). */
+    fun insertImageAtCursor(item: MediaItem) {
+        val (newText, caret) = com.mucephei.app.util.insertInlineImage(currentNote.bodyText, bodyTfv.selection.start, item.id)
+        currentNote = currentNote.copy(bodyText = newText)
+        bodyTfv = TextFieldValue(newText, TextRange(caret))
+    }
+    var showDetailMenu by remember { mutableStateOf(false) }
 
-    // Register P2P drawing callbacks for real-time co-op drawing
-    DisposableEffect(p2pEngine, currentNote.id) {
-        p2pEngine.onDrawingStrokeReceived = { targetNoteId, points, colorArgb ->
-            if (targetNoteId == currentNote.id && points.isNotEmpty()) {
-                val p = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    for (i in 1 until points.size) {
-                        lineTo(points[i].x, points[i].y)
-                    }
+    /** Puts [text] into the body exactly where the typing cursor is (replacing a selection, if any). */
+    fun insertTextAtCursor(text: String) {
+        val body = currentNote.bodyText
+        val start = bodyTfv.selection.min.coerceIn(0, body.length)
+        val end = bodyTfv.selection.max.coerceIn(start, body.length)
+        val newText = body.substring(0, start) + text + body.substring(end)
+        val caret = start + text.length
+        currentNote = currentNote.copy(bodyText = newText)
+        bodyTfv = TextFieldValue(newText, TextRange(caret))
+    }
+    val askAiController = com.mucephei.app.ui.components.LocalAskAi.current
+    val noteAskSuggestions = listOf("Summarize this note", "What are the action items?", "What is unclear or missing?")
+    // Only offered when Ask AI was opened from inside a note: put the answer into this very note.
+    val noteAskExtraActions = listOf(
+        com.mucephei.app.ui.components.AskAiAction("Append to this note") { _, answer ->
+            val sep = if (currentNote.bodyText.isBlank()) "" else "\n\n"
+            currentNote = currentNote.copy(bodyText = currentNote.bodyText + sep + answer)
+        },
+        com.mucephei.app.ui.components.AskAiAction("Append at cursor") { _, answer -> insertTextAtCursor(answer) }
+    )
+    val noteAskHavenAction: ((String, String) -> Unit)? = onNavigateToHaven?.let { nav ->
+        { kind: String, text: String ->
+            nav(
+                when (kind) {
+                    "summarize" -> HavenRequest.Summarize(text, null)
+                    "analyze" -> HavenRequest.AnalyzeNote(title = "Ask AI answer", bodyText = text)
+                    else -> HavenRequest.Define(text)
                 }
-                drawingPaths.add(Pair(p, Color(colorArgb)))
-            }
-        }
-        p2pEngine.onCanvasCleared = { targetNoteId ->
-            if (targetNoteId == currentNote.id) {
-                drawingPaths.clear()
-            }
-        }
-        onDispose {
-            p2pEngine.onDrawingStrokeReceived = null
-            p2pEngine.onCanvasCleared = null
+            )
         }
     }
+    var showTagDialog by remember { mutableStateOf(false) }
+    var showFolderDialog by remember { mutableStateOf(false) }
+    val notesForFolders by repository.allNotes.collectAsState(initial = emptyList())
+    val existingFolders = remember(notesForFolders) { buildFolderGroups(notesForFolders).map { it.name } }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var transcribingAudioMedia by remember { mutableStateOf<MediaItem?>(null) }
+
+    val sketch = remember { com.mucephei.app.ui.components.SketchState() }
 
     // Camera capture state
     var cameraCaptureUri by remember { mutableStateOf<Uri?>(null) }
@@ -203,49 +308,34 @@ fun NoteDetailScreen(
 
     // Rasterize and save freehand drawings into permanent MediaItem
     fun rasterizeAndSaveDrawingsNow() {
-        if (drawingPaths.isNotEmpty()) {
+        if (!sketch.isEmpty) {
             try {
-                val width = 1080
-                val height = 1440
-                val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-                val androidCanvas = android.graphics.Canvas(bitmap)
-                androidCanvas.drawColor(android.graphics.Color.TRANSPARENT)
-
-                drawingPaths.forEach { (composePath, color) ->
-                    val paint = android.graphics.Paint().apply {
-                        isAntiAlias = true
-                        style = android.graphics.Paint.Style.STROKE
-                        strokeWidth = 8f
-                        strokeCap = android.graphics.Paint.Cap.ROUND
-                        strokeJoin = android.graphics.Paint.Join.ROUND
-                        this.color = color.toArgb()
+                val bitmap = com.mucephei.app.ui.components.renderSketchBitmap(sketch)
+                if (bitmap != null) {
+                    val dir = File(context.filesDir, "mucephei_drawings").apply { mkdirs() }
+                    val file = File(dir, "drawing_${System.currentTimeMillis()}.png")
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
                     }
-                    androidCanvas.drawPath(composePath.asAndroidPath(), paint)
-                }
-
-                val dir = File(context.filesDir, "mucephei_drawings").apply { mkdirs() }
-                val file = File(dir, "drawing_${System.currentTimeMillis()}.png")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                }
-
-                if (file.exists() && file.length() > 0) {
-                    val mediaItem = MediaItem(
-                        type = MediaItemType.DRAWING,
-                        uri = file.absolutePath,
-                        metadata = MediaMetadata(title = "Handwritten Sketch", fileName = file.name)
-                    )
-                    currentNote = currentNote.copy(media = currentNote.media + mediaItem)
+                    bitmap.recycle()
+                    if (file.exists() && file.length() > 0) {
+                        val mediaItem = MediaItem(
+                            type = MediaItemType.DRAWING,
+                            uri = file.absolutePath,
+                            metadata = MediaMetadata(title = "Handwritten Sketch", fileName = file.name)
+                        )
+                        currentNote = currentNote.copy(media = currentNote.media + mediaItem)
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-            drawingPaths.clear()
+            sketch.clear()
         }
     }
 
     // Auto-save on system back button press
-    androidx.activity.compose.BackHandler {
+    androidx.activity.compose.BackHandler(enabled = backEnabled) {
         rasterizeAndSaveDrawingsNow()
         scope.launch {
             repository.saveNote(currentNote)
@@ -254,8 +344,13 @@ fun NoteDetailScreen(
         }
     }
 
+    // While text is selected, dragging must extend the selection, never turn into a page swipe.
+    val selecting = !bodyTfv.selection.collapsed
+    LaunchedEffect(selecting) { swipeGuard?.locked = selecting }
+    DisposableEffect(Unit) { onDispose { swipeGuard?.locked = false } }
+
     // Auto-save when leaving or pausing screen
-    DisposableEffect(currentNote, drawingPaths) {
+    DisposableEffect(currentNote, sketch) {
         onDispose {
             rasterizeAndSaveDrawingsNow()
             if (currentNote.title.isNotBlank() || currentNote.bodyText.isNotBlank() || currentNote.media.isNotEmpty()) {
@@ -266,12 +361,35 @@ fun NoteDetailScreen(
         }
     }
 
+    // Tell the rest of the app which note is open, and take in things other screens append to it (an image sent
+    // from Oasis, say). They come here instead of going to the database, because this screen writes the note back.
+    DisposableEffect(currentNote.id) {
+        val id = currentNote.id
+        com.mucephei.app.util.NoteInbox.noteOpened(context, id)
+        onDispose { com.mucephei.app.util.NoteInbox.noteClosed(id) }
+    }
+    LaunchedEffect(Unit) {
+        com.mucephei.app.util.NoteInbox.appends.collect { a ->
+            if (a.noteId == currentNote.id) {
+                currentNote = currentNote.copy(
+                    bodyText = com.mucephei.app.util.NoteInbox.mergeText(currentNote.bodyText, a.text),
+                    media = currentNote.media + a.media
+                )
+            }
+        }
+    }
+
     // Load existing note once on entry
     LaunchedEffect(noteId) {
         if (!noteId.isNullOrBlank()) {
             val loaded = repository.getNoteById(noteId)
             if (loaded != null) {
                 currentNote = loaded
+            } else {
+                // Brand-new note opened from inside a folder starts in that folder.
+                repository.consumePendingNewNoteFolder()?.let { f ->
+                    currentNote = currentNote.copy(folder = f)
+                }
             }
         }
     }
@@ -374,17 +492,49 @@ fun NoteDetailScreen(
     val themeColors = currentNote.theme
     val surface = if (themeColors != null) PaletteEngine.hexToColor(themeColors.surfaceColorHex) else MaterialTheme.colorScheme.surface
     val accent = if (themeColors != null) PaletteEngine.hexToColor(themeColors.accentColorHex) else MaterialTheme.colorScheme.primary
+    val glass = LocalGlassTheme.current
 
     // Lightbox, Video, & Media Options Dialogs
     activeLightboxMedia?.let { media ->
-        ImageLightboxDialog(mediaItem = media, onDismiss = { activeLightboxMedia = null })
+        val viewerImages = currentNote.media.filter {
+            it.type == MediaItemType.PHOTO || it.type == MediaItemType.DRAWING
+        }
+        if (viewerImages.isEmpty()) {
+            androidx.compose.runtime.SideEffect { activeLightboxMedia = null }
+        } else {
+            GlassPhotoViewer(
+                images = viewerImages,
+                startIndex = viewerImages.indexOfFirst { it.id == media.id }.coerceAtLeast(0),
+                onDismiss = { activeLightboxMedia = null },
+                onRemove = { m ->
+                    currentNote = currentNote.copy(media = currentNote.media.filterNot { it.id == m.id })
+                },
+                onReplace = { old, new ->
+                    currentNote = currentNote.copy(
+                        media = currentNote.media.map { if (it.id == old.id) new else it }
+                    )
+                }
+            )
+        }
     }
     activeVideoMedia?.let { video ->
-        VideoPlayerDialog(mediaItem = video, onDismiss = { activeVideoMedia = null })
+        VideoPlayerDialog(
+            mediaItem = video,
+            onDismiss = { activeVideoMedia = null },
+            onRemove = {
+                currentNote = currentNote.copy(media = currentNote.media.filterNot { it.id == video.id })
+                activeVideoMedia = null
+            }
+        )
     }
     selectedMediaForOptions?.let { media ->
         MediaItemOptionsSheet(
             mediaItem = media,
+            onInsertInText = { insertImageAtCursor(media) },
+            onCopyImage = {
+                com.mucephei.app.ui.components.ImageClipboard.copy(context, media.uri)
+                android.widget.Toast.makeText(context, "Image copied", android.widget.Toast.LENGTH_SHORT).show()
+            },
             onDismiss = { selectedMediaForOptions = null },
             onReplace = {
                 replacingMediaItem = media
@@ -393,7 +543,10 @@ fun NoteDetailScreen(
             },
             onDelete = {
                 val updatedMedia = currentNote.media.filter { it.id != media.id }
-                currentNote = currentNote.copy(media = updatedMedia)
+                currentNote = currentNote.copy(
+                    media = updatedMedia,
+                    bodyText = com.mucephei.app.util.removeInlineImage(currentNote.bodyText, media.id)
+                )
                 selectedMediaForOptions = null
             },
             onRename = { newTitle ->
@@ -423,18 +576,107 @@ fun NoteDetailScreen(
         )
     }
 
+    if (showTagDialog) {
+        TextInputDialog(
+            title = "Add tag",
+            label = "Tag",
+            confirmLabel = "Add",
+            onConfirm = { raw ->
+                normalizeTag(raw)?.let { tag ->
+                    currentNote = currentNote.copy(tags = (currentNote.tagList + tag).distinct())
+                }
+                showTagDialog = false
+            },
+            onDismiss = { showTagDialog = false }
+        )
+    }
+
+    if (showFolderDialog) {
+        MoveToFolderDialog(
+            folders = existingFolders,
+            currentFolder = currentNote.folder,
+            onSelect = { f ->
+                currentNote = currentNote.copy(folder = f)
+                showFolderDialog = false
+            },
+            onDismiss = { showFolderDialog = false }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        com.mucephei.app.ui.components.GlassConfirmDialog(
+            title = "Delete note?",
+            message = "This note will be removed from your journal.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                showDeleteConfirm = false
+                scope.launch {
+                    repository.softDeleteNote(currentNote.id)
+                    onBack()
+                }
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+
+    if (showAiActions) {
+        com.mucephei.app.ui.components.NoteAiActionsDialog(
+            notes = listOf(currentNote),
+            scopeLabel = "Note \u00B7 " + currentNote.title.ifBlank { "Untitled" },
+            onApply = { apply ->
+                when (apply) {
+                    is com.mucephei.app.ui.components.NoteAiApply.ReplaceBody ->
+                        currentNote = currentNote.copy(bodyText = apply.text)
+                    is com.mucephei.app.ui.components.NoteAiApply.AppendBody -> {
+                        val sep = if (currentNote.bodyText.isBlank()) "" else "\n\n"
+                        currentNote = currentNote.copy(bodyText = currentNote.bodyText + sep + apply.text)
+                    }
+                    is com.mucephei.app.ui.components.NoteAiApply.SetTitle ->
+                        currentNote = currentNote.copy(title = apply.text)
+                    is com.mucephei.app.ui.components.NoteAiApply.InsertAtCursor ->
+                        insertTextAtCursor(apply.text)
+                    is com.mucephei.app.ui.components.NoteAiApply.AddTags ->
+                        currentNote = currentNote.copy(
+                            tags = ((currentNote.tags ?: emptyList()) + apply.tagsByNote.values.flatten()).distinct()
+                        )
+                    is com.mucephei.app.ui.components.NoteAiApply.SaveAsNewNote ->
+                        scope.launch { repository.saveNote(Note(title = apply.title, bodyText = apply.body, folder = com.mucephei.app.data.model.HAVEN_AI_FOLDER)) }
+                }
+            },
+            onDismiss = { showAiActions = false },
+            allowInsertAtCursor = true,
+            onGenerateImage = { showGenerateImage = true },
+            onPasteImage = {
+                val staged = com.mucephei.app.ui.components.ImageClipboard.stageForPaste(context)
+                if (staged == null) {
+                    android.widget.Toast.makeText(context, "No image copied yet", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    scope.launch {
+                        currentNote = repository.attachImage(currentNote, staged)
+                        android.widget.Toast.makeText(context, "Image added", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showGenerateImage) {
+        com.mucephei.app.ui.components.GenerateImageDialog(
+            onUseImage = { uri ->
+                scope.launch {
+                    currentNote = repository.attachImage(currentNote, uri)
+                    android.widget.Toast.makeText(context, "Image added to the note", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showGenerateImage = false }
+        )
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize().preferredHighestRefreshRate(),
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = if (currentNote.title.isBlank()) "Journal Entry" else currentNote.title,
-                        style = HandwritingTypography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
-                },
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = {
                         rasterizeAndSaveDrawingsNow()
@@ -445,82 +687,140 @@ fun NoteDetailScreen(
                         }
                     }) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back",
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
                 actions = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 12.dp)
-                    ) {
-                        // AI Analysis / Send to Haven Action Button
-                        if (onNavigateToHaven != null) {
-                            ThemedActionButton(
-                                onClick = {
-                                    onNavigateToHaven.invoke(
-                                        HavenRequest.AnalyzeNote(
-                                            title = currentNote.title.ifBlank { "Untitled Note" },
-                                            bodyText = currentNote.bodyText
-                                        )
-                                    )
-                                },
-                                icon = Icons.Default.AutoAwesome,
-                                contentDescription = "Ask AI Haven",
-                                tint = accent,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    // Edit: jump into the body editor
+                    IconButton(onClick = {
+                        runCatching { bodyFocusRequester.requestFocus() }
+                        keyboardController?.show()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "Delete Note",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Box {
+                        IconButton(onClick = { showDetailMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "More options",
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
-
-                        // Privacy Toggle Button (Private vs Shared)
-                        ThemedActionButton(
-                            onClick = {
-                                currentNote = currentNote.copy(isPrivate = !currentNote.isPrivate)
-                            },
-                            icon = if (currentNote.isPrivate) Icons.Default.Lock else Icons.Default.Public,
-                            contentDescription = if (currentNote.isPrivate) "Private Note" else "Shared Note",
-                            tint = accent,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        )
-
-                        // Status Toggle Button (Draft vs Ready)
-                        ThemedActionButton(
-                            onClick = {
-                                currentNote = currentNote.copy(isFinished = !currentNote.isFinished)
-                            },
-                            icon = if (currentNote.isFinished) Icons.Default.Check else Icons.Default.Edit,
-                            contentDescription = if (currentNote.isFinished) "Ready Note" else "Draft Note",
-                            tint = accent,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        )
-
-                        // Pin / Unpin Action Button
-                        ThemedActionButton(
-                            onClick = {
-                                currentNote = currentNote.copy(isPinned = !currentNote.isPinned)
-                            },
-                            icon = Icons.Default.PushPin,
-                            contentDescription = if (currentNote.isPinned) "Unpin Note" else "Pin Note",
-                            tint = accent,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        )
-
-                        // Delete Note Action Button
-                        ThemedActionButton(
-                            onClick = {
-                                scope.launch {
-                                    repository.softDeleteNote(currentNote.id)
-                                    onBack()
+                        DropdownMenu(
+                            expanded = showDetailMenu,
+                            onDismissRequest = { showDetailMenu = false }
+                        ) {
+                            if (onNavigateToHaven != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Ask AI Haven") },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent) },
+                                    onClick = {
+                                        showDetailMenu = false
+                                        onNavigateToHaven.invoke(
+                                            HavenRequest.AnalyzeNote(
+                                                title = currentNote.title.ifBlank { "Untitled Note" },
+                                                bodyText = com.mucephei.app.util.stripInlineImageTokens(currentNote.bodyText)
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Ask AI about this note") },
+                                leadingIcon = { Icon(com.mucephei.app.ui.components.AppIcons.Sparkles, contentDescription = null, tint = accent) },
+                                onClick = {
+                                    showDetailMenu = false
+                                    val note = currentNote
+                                    askAiController?.open(
+                                        com.mucephei.app.ui.components.AskAiRequest(
+                                            sourceLabel = "Note \u00B7 " + note.title.ifBlank { "Untitled" },
+                                            loader = {
+                                                listOf(com.mucephei.app.ui.components.AskAiDocument(note.title.ifBlank { "Untitled" }, com.mucephei.app.util.stripInlineImageTokens(note.bodyText)))
+                                            },
+                                            suggestions = noteAskSuggestions,
+                                            onHavenAction = noteAskHavenAction,
+                                            extraActions = noteAskExtraActions
+                                        )
+                                    )
                                 }
-                            },
-                            icon = Icons.Default.Delete,
-                            contentDescription = "Delete Note",
-                            tint = Color.Red,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        )
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Move to folder") },
+                                leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, tint = accent) },
+                                onClick = {
+                                    showDetailMenu = false
+                                    showFolderDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (currentNote.isPinned) "Unpin note" else "Pin note") },
+                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null, tint = accent) },
+                                onClick = {
+                                    showDetailMenu = false
+                                    currentNote = currentNote.copy(isPinned = !currentNote.isPinned)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (currentNote.isPrivate) "Share over P2P" else "Make private") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (currentNote.isPrivate) Icons.Rounded.Lock else Icons.Rounded.Public,
+                                        contentDescription = null,
+                                        tint = accent
+                                    )
+                                },
+                                onClick = {
+                                    showDetailMenu = false
+                                    currentNote = currentNote.copy(isPrivate = !currentNote.isPrivate)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (com.mucephei.app.ui.components.MarkdownSymbols.show) "Hide markdown symbols" else "Show markdown symbols") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (com.mucephei.app.ui.components.MarkdownSymbols.show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null,
+                                        tint = accent
+                                    )
+                                },
+                                onClick = {
+                                    showDetailMenu = false
+                                    com.mucephei.app.ui.components.MarkdownSymbols.set(
+                                        context, !com.mucephei.app.ui.components.MarkdownSymbols.show
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (currentNote.isFinished) "Mark as draft" else "Mark as ready") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (currentNote.isFinished) Icons.Rounded.Edit else Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = accent
+                                    )
+                                },
+                                onClick = {
+                                    showDetailMenu = false
+                                    currentNote = currentNote.copy(isFinished = !currentNote.isFinished)
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -540,14 +840,12 @@ fun NoteDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(surface)
-                    .sketchyBorder(color = accent.copy(alpha = 0.30f), strokeWidth = 1.dp)
+                    // No card or border around the note: the text sits straight on the wallpaper.
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() }
                     ) {
-                        bodyFocusRequester.requestFocus()
+                        runCatching { bodyFocusRequester.requestFocus() }
                         keyboardController?.show()
                     }
             ) {
@@ -555,8 +853,9 @@ fun NoteDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(noteScroll)
+                        // Padding inside the scroll: the end of the text can be scrolled up clear of the floating buttons.
+                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp)
                 ) {
                     // Handwritten Title Input
                     TextField(
@@ -576,9 +875,9 @@ fun NoteDetailScreen(
                         ),
                         singleLine = true,
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = textFieldContainerColor,
-                            unfocusedContainerColor = textFieldContainerColor,
-                            disabledContainerColor = textFieldContainerColor,
+                            focusedContainerColor = if (glass.enabled) Color.Transparent else textFieldContainerColor,
+                            unfocusedContainerColor = if (glass.enabled) Color.Transparent else textFieldContainerColor,
+                            disabledContainerColor = if (glass.enabled) Color.Transparent else textFieldContainerColor,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent
                         ),
@@ -587,47 +886,158 @@ fun NoteDetailScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
+                    // Tags and folder
+                    TagEditorRow(
+                        tags = currentNote.tagList,
+                        folder = currentNote.folder,
+                        accent = accent,
+                        onRemoveTag = { tag ->
+                            currentNote = currentNote.copy(tags = currentNote.tagList - tag)
+                        },
+                        onAddTag = { showTagDialog = true },
+                        onFolderClick = { showFolderDialog = true },
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+
+                    // Checklist shortcut: turns the current line into a "- [ ]" item (or back)
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+                        ChecklistChip(
+                            progress = checklistProgress(currentNote.bodyText),
+                            accent = accent,
+                            onClick = {
+                                bodyTfv = toggleChecklistAtCursor(bodyTfv)
+                                currentNote = currentNote.copy(bodyText = bodyTfv.text)
+                                runCatching { bodyFocusRequester.requestFocus() }
+                            }
+                        )
+                    }
+
                     // Handwritten Body Input Field (Click anywhere to write & focus)
                     androidx.compose.foundation.text.selection.SelectionContainer {
-                        TextField(
-                            value = currentNote.bodyText,
-                            onValueChange = { newBody ->
-                                currentNote = currentNote.copy(bodyText = newBody)
+                        if (previewMode) {
+                            com.mucephei.app.ui.components.MarkdownText(
+                                text = currentNote.bodyText.ifBlank { "Nothing to preview yet." },
+                                style = HandwritingTypography.bodyLarge,
+                                selectable = true,
+                                media = currentNote.media,
+                                onImageClick = { activeLightboxMedia = it },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(16.dp)
+                            )
+                        } else {
+                        com.mucephei.app.ui.components.SegmentedNoteBody(
+                            value = bodyTfv,
+                            onValueChange = { v ->
+                                bodyTfv = v
+                                if (v.text != currentNote.bodyText) {
+                                    currentNote = currentNote.copy(bodyText = v.text)
+                                }
                             },
-                            placeholder = {
-                                Text(
-                                    text = "Write your quiet thoughts, memories, and stories here...",
-                                    style = HandwritingTypography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                                )
-                            },
+                            media = currentNote.media,
+                            onImageClick = { activeLightboxMedia = it },
+                            onImageLongClick = { selectedMediaForOptions = it },
                             textStyle = HandwritingTypography.bodyLarge.copy(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = textFieldContainerColor,
-                                unfocusedContainerColor = textFieldContainerColor,
-                                disabledContainerColor = textFieldContainerColor,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
+                            accent = accent,
+                            containerColor = if (glass.enabled) Color.Transparent else textFieldContainerColor,
+                            placeholder = "Write your quiet thoughts, memories, and stories here...",
+                            focusRequester = bodyFocusRequester,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 200.dp)
-                                .focusRequester(bodyFocusRequester)
                         )
+                        }
+                    }
+
+                    // Links in the text open in Oasis, the built-in browser.
+                    val noteLinks = remember(currentNote.bodyText) { com.mucephei.app.ui.components.extractUrls(currentNote.bodyText) }
+                    if (noteLinks.isNotEmpty()) {
+                        val linkOpener = com.mucephei.app.ui.components.LocalLinkOpener.current
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .blockCapsuleSwipe()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            noteLinks.take(8).forEach { url ->
+                                com.mucephei.app.ui.components.GlassButton(
+                                    text = url.removePrefix("https://").removePrefix("http://").removePrefix("www.").take(30),
+                                    icon = Icons.Rounded.Language,
+                                    tint = accent,
+                                    onClick = {
+                                        rasterizeAndSaveDrawingsNow()
+                                        scope.launch { repository.saveNote(currentNote) }
+                                        com.mucephei.app.ui.components.openLink(context, linkOpener, url)
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // The drawing page: a framed canvas with tools. It is saved as a drawing attachment when closed.
+                    if (isDrawingMode) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        com.mucephei.app.ui.components.SketchPad(
+                            state = sketch,
+                            accent = accent,
+                            hooks = com.mucephei.app.ui.components.rememberSketchSync(p2pEngine, currentNote.id, sketch),
+                            onDone = {
+                                // Saves the page as a drawing attachment (nothing is saved if it is empty).
+                                rasterizeAndSaveDrawingsNow()
+                                isDrawingMode = false
+                            },
+                            onDiscard = {
+                                sketch.clear()
+                                isDrawingMode = false
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
                     // Media Items Display Section inside Note
                     if (currentNote.media.isNotEmpty()) {
-                        Text(
-                            text = "Attached Media & Memories (Tap or hold for options):",
-                            style = HandwritingTypography.labelLarge,
-                            color = accent
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        // Gallery: photos and drawings as a horizontal thumbnail strip
+                        val imageMedia = currentNote.media.filter { it.type == MediaItemType.PHOTO || it.type == MediaItemType.DRAWING }
+                        if (imageMedia.isNotEmpty()) {
+                            Text(
+                                text = "Gallery",
+                                style = HandwritingTypography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .blockCapsuleSwipe()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                imageMedia.forEach { img ->
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(com.mucephei.app.ui.components.rememberThumbModel(img.uri, 360))
+                                            .memoryCacheKey("thumb:${img.uri}:360")
+                                            .size(360, 360)
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = "Gallery image",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(104.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .combinedClickable(
+                                                onClick = { activeLightboxMedia = img },
+                                                onLongClick = { selectedMediaForOptions = img }
+                                            )
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
 
                         // Audio Media Items
                         val audioMedia = currentNote.media.filter { it.type == MediaItemType.AUDIO }
@@ -644,7 +1054,7 @@ fun NoteDetailScreen(
                                         .padding(vertical = 4.dp)
                                 )
                                 IconButton(onClick = { selectedMediaForOptions = audioItem }) {
-                                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options", tint = accent)
+                                    Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = "Options", tint = accent)
                                 }
                             }
                         }
@@ -667,7 +1077,10 @@ fun NoteDetailScreen(
                             ) {
                                 if (!videoItem.metadata.thumbnailUri.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = videoItem.metadata.thumbnailUri,
+                                        model = ImageRequest.Builder(context)
+                                            .data(videoItem.metadata.thumbnailUri)
+                                            .size(480, 480)
+                                            .build(),
                                         contentDescription = "Video Thumbnail",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -680,7 +1093,7 @@ fun NoteDetailScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.PlayCircle,
+                                        imageVector = Icons.Rounded.PlayCircle,
                                         contentDescription = "Play Video",
                                         tint = Color.White,
                                         modifier = Modifier.size(54.dp)
@@ -693,40 +1106,7 @@ fun NoteDetailScreen(
                                         .background(Color.Black.copy(alpha = 0.4f), CircleShape)
                                         .padding(2.dp)
                                 ) {
-                                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options", tint = Color.White)
-                                }
-                            }
-                        }
-
-                        // Image Media Items
-                        val imageMedia = currentNote.media.filter { it.type == MediaItemType.PHOTO || it.type == MediaItemType.DRAWING }
-                        imageMedia.forEach { img ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                            ) {
-                                AsyncImage(
-                                    model = img.uri,
-                                    contentDescription = "Image preview",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .combinedClickable(
-                                            onClick = { activeLightboxMedia = img },
-                                            onLongClick = { selectedMediaForOptions = img }
-                                        )
-                                )
-                                IconButton(
-                                    onClick = { selectedMediaForOptions = img },
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .background(Color.Black.copy(alpha = 0.4f), CircleShape)
-                                        .padding(2.dp)
-                                ) {
-                                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options", tint = Color.White)
+                                    Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = "Options", tint = Color.White)
                                 }
                             }
                         }
@@ -734,85 +1114,119 @@ fun NoteDetailScreen(
                         // Document Media Items
                         val docMedia = currentNote.media.filter { it.type == MediaItemType.DOCUMENT }
                         docMedia.forEach { doc ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 3.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(accent.copy(alpha = 0.10f))
-                                    .combinedClickable(
-                                        onClick = { openDocumentOrMedia(context, doc) },
-                                        onLongClick = { selectedMediaForOptions = doc }
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = doc.metadata.fileName ?: doc.metadata.title ?: "Document File",
-                                    style = HandwritingTypography.labelMedium,
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(onClick = { selectedMediaForOptions = doc }) {
-                                    Icon(imageVector = Icons.Default.MoreVert, contentDescription = "Options", tint = accent)
+                            com.mucephei.app.ui.components.GlassFileChip(
+                                item = doc,
+                                accent = accent,
+                                onClick = { openDocumentOrMedia(context, doc) },
+                                onLongClick = { selectedMediaForOptions = doc },
+                                onMore = { selectedMediaForOptions = doc },
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Floating buttons: view mode, AI Actions, Ask AI. They step aside while you read forward or select
+                // text, so they never sit on the words you are trying to read; scrolling back or tapping the small
+                // tab brings them back. A "Paste image" button joins them only while an image is on the clipboard.
+                if (!isDrawingMode) {
+                    val selecting = !bodyTfv.selection.collapsed
+                    val showActions = !actionsHidden && !selecting
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 12.dp)
+                    ) {
+                        com.mucephei.app.ui.components.AiActionsButton(
+                            visible = showActions && clipHasImage && !pasteDismissed,
+                            label = "Paste image",
+                            icon = Icons.Rounded.Image,
+                            onClick = {
+                                val at = bodyTfv.selection.start
+                                val staged = com.mucephei.app.ui.components.ImageClipboard.stageForPaste(context)
+                                if (staged == null) {
+                                    android.widget.Toast.makeText(context, "No image copied yet", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    scope.launch {
+                                        val updated = repository.attachImage(currentNote, staged)
+                                        val added = updated.media.lastOrNull { m -> currentNote.media.none { old -> old.id == m.id } }
+                                        if (added != null) {
+                                            // Placed in the text where the cursor was (at the end when reading in preview).
+                                            val pos = if (previewMode) updated.bodyText.length else at.coerceIn(0, updated.bodyText.length)
+                                            val (newText, caret) = com.mucephei.app.util.insertInlineImage(updated.bodyText, pos, added.id)
+                                            currentNote = updated.copy(bodyText = newText)
+                                            bodyTfv = TextFieldValue(newText, TextRange(caret))
+                                        } else {
+                                            currentNote = updated
+                                        }
+                                        p2pEngine.broadcastNoteDelta(updated)
+                                        pasteDismissed = true
+                                    }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Freehand Drawing Overlay with real-time P2P co-op sync
-                val currentStrokePoints = remember { mutableStateListOf<Offset>() }
-
-                if (isDrawingMode) {
-                    Canvas(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { offset ->
-                                        currentStrokePoints.clear()
-                                        currentStrokePoints.add(offset)
-                                        val p = Path().apply { moveTo(offset.x, offset.y) }
-                                        currentPath = p
-                                    },
-                                    onDrag = { change, _ ->
-                                        currentStrokePoints.add(change.position)
-                                        currentPath?.let { p ->
-                                            val updated = Path().apply {
-                                                addPath(p)
-                                                lineTo(change.position.x, change.position.y)
-                                            }
-                                            currentPath = updated
-                                        }
-                                        p2pEngine.broadcastCursorPosition(
-                                            noteId = currentNote.id,
-                                            x = change.position.x,
-                                            y = change.position.y,
-                                            isDrawing = true
-                                        )
-                                    },
-                                    onDragEnd = {
-                                        currentPath?.let { path ->
-                                            drawingPaths.add(Pair(path, accent))
-                                            if (currentStrokePoints.isNotEmpty()) {
-                                                p2pEngine.broadcastDrawingStroke(currentNote.id, currentStrokePoints.toList(), accent.toArgb())
-                                            }
-                                        }
-                                        currentPath = null
-                                        currentStrokePoints.clear()
-                                    }
+                        )
+                        Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        com.mucephei.app.ui.components.AiActionsButton(
+                            visible = showActions,
+                            label = "",
+                            icon = if (previewMode) Icons.Rounded.Edit else Icons.Rounded.Visibility,
+                            onClick = {
+                                focusManager.clearFocus()
+                                previewMode = !previewMode
+                            }
+                        )
+                        com.mucephei.app.ui.components.AiActionsButton(
+                            visible = showActions,
+                            onClick = {
+                                focusManager.clearFocus()
+                                showAiActions = true
+                            }
+                        )
+                        com.mucephei.app.ui.screens.oasis.OasisAskAiButton(
+                            visible = showActions && askAiController != null,
+                            onClick = {
+                                focusManager.clearFocus()
+                                val note = currentNote
+                                askAiController?.open(
+                                    com.mucephei.app.ui.components.AskAiRequest(
+                                        sourceLabel = "Note \u00B7 " + note.title.ifBlank { "Untitled" },
+                                        loader = {
+                                            listOf(com.mucephei.app.ui.components.AskAiDocument(note.title.ifBlank { "Untitled" }, com.mucephei.app.util.stripInlineImageTokens(note.bodyText)))
+                                        },
+                                        suggestions = noteAskSuggestions,
+                                        onHavenAction = noteAskHavenAction,
+                                        extraActions = noteAskExtraActions
+                                    )
                                 )
                             }
-                    ) {
-                        drawingPaths.forEach { (path, color) ->
-                            drawPath(path = path, color = color, style = Stroke(width = 3.dp.toPx()))
-                        }
-                        currentPath?.let { path ->
-                            drawPath(path = path, color = accent, style = Stroke(width = 3.dp.toPx()))
+                        )
+                    }
+
+                        // The small tab that brings the buttons back after they stepped aside.
+                        if (actionsHidden && !selecting) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .floatingBackingCircle()
+                                    .clip(CircleShape)
+                                    .clickable { actionsHidden = false }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Show AI buttons",
+                                    tint = accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
+
             }
 
             // Interactive Voice Recording Widget
@@ -851,10 +1265,17 @@ fun NoteDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(surface.copy(alpha = 0.85f))
-                    .sketchyBorder(color = accent.copy(alpha = 0.25f), strokeWidth = 1.dp)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .then(
+                        if (glass.enabled) {
+                            Modifier.glassPill(cornerRadius = 30.dp, emphasis = 0.5f)
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(surface.copy(alpha = 0.85f))
+                                .sketchyBorder(color = accent.copy(alpha = 0.25f), strokeWidth = 1.dp)
+                        }
+                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -871,7 +1292,7 @@ fun NoteDetailScreen(
                             e.printStackTrace()
                         }
                     },
-                    icon = Icons.Default.CameraAlt,
+                    icon = Icons.Rounded.CameraAlt,
                     contentDescription = "Capture Photo",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -883,7 +1304,7 @@ fun NoteDetailScreen(
                         focusManager.clearFocus()
                         imagePickerLauncher.launch("image/*")
                     },
-                    icon = Icons.Default.Image,
+                    icon = Icons.Rounded.Image,
                     contentDescription = "Attach Image",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -895,7 +1316,7 @@ fun NoteDetailScreen(
                         focusManager.clearFocus()
                         videoPickerLauncher.launch("video/*")
                     },
-                    icon = Icons.Default.Videocam,
+                    icon = Icons.Rounded.Videocam,
                     contentDescription = "Attach Video",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -907,7 +1328,7 @@ fun NoteDetailScreen(
                         focusManager.clearFocus()
                         docPickerLauncher.launch("*/*")
                     },
-                    icon = Icons.Default.Description,
+                    icon = Icons.Rounded.Description,
                     contentDescription = "Attach Document",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -918,7 +1339,7 @@ fun NoteDetailScreen(
                     onClick = {
                         requestMicPermissionAndRecord()
                     },
-                    icon = Icons.Default.Mic,
+                    icon = Icons.Rounded.Mic,
                     contentDescription = "Voice Memo",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -929,7 +1350,7 @@ fun NoteDetailScreen(
                     onClick = {
                         requestMicPermissionAndTranscribe()
                     },
-                    icon = Icons.Default.RecordVoiceOver,
+                    icon = Icons.Rounded.RecordVoiceOver,
                     contentDescription = "Voice Transcribe",
                     tint = accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -939,9 +1360,11 @@ fun NoteDetailScreen(
                 ThemedActionButton(
                     onClick = {
                         focusManager.clearFocus()
+                        // Leaving drawing mode saves the page as an attachment.
+                        if (isDrawingMode) rasterizeAndSaveDrawingsNow()
                         isDrawingMode = !isDrawingMode
                     },
-                    icon = Icons.Default.Brush,
+                    icon = Icons.Rounded.Brush,
                     contentDescription = "Drawing Mode",
                     tint = if (isDrawingMode) Color(0xFFE76F51) else accent,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -951,10 +1374,10 @@ fun NoteDetailScreen(
                 if (isDrawingMode) {
                     ThemedActionButton(
                         onClick = {
-                            drawingPaths.clear()
-                            p2pEngine.broadcastClearCanvas(currentNote.id)
+                            sketch.clear()
+                            p2pEngine.sendSketch(com.mucephei.app.sync.SketchMsg(currentNote.id, "clear"))
                         },
-                        icon = Icons.Default.Clear,
+                        icon = Icons.Rounded.Clear,
                         contentDescription = "Clear Canvas",
                         tint = Color.Red,
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -964,3 +1387,30 @@ fun NoteDetailScreen(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun NoteDetailScreenPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember {
+        androidx.room.Room.inMemoryDatabaseBuilder(context, com.mucephei.app.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+    val repo = remember { NoteRepository(context, db.noteDao()) }
+    val p2p = remember { P2pSyncEngine(db.noteDao(), repo.mediaDirectory) }
+    com.mucephei.app.theme.GlassMaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(),
+        typography = androidx.compose.material3.Typography(),
+        glassify = true
+    ) {
+        NoteDetailScreen(
+            noteId = null,
+            repository = repo,
+            p2pEngine = p2p,
+            onBack = {}
+        )
+    }
+}
+
+

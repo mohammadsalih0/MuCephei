@@ -43,18 +43,61 @@ enum class StickerType {
     STAR, SPARK, PIN, HEART, COFFEE, FIRE, LAUGH, FLOWER, MOON, THUMBS_UP, CLAP, CROWN, CUSTOM_SVG
 }
 
+/**
+ * The built-in themes (four originals and the eight time-of-day ones), each a full scene (sky, light, silhouettes) under frosted glass.
+ * [CUSTOM_IMAGE] is not listed in Settings: it marks a palette extracted from a wallpaper.
+ */
 enum class ThemePreset {
-    DEFAULT_LIGHT,
-    DEFAULT_DARK,
-    AMOLED_BLACK,
-    SUNSET_WARMTH,
-    LAVENDER_DREAM,
-    FOREST_MIST,
-    OCEAN_BREEZE,
-    LIGHT_GLASS,
-    DARK_GLASS,
-    SHINING_STARS_GLASS,
-    CUSTOM_IMAGE
+    DESERT_DAWN,
+    WINTER,
+    TWILIGHT_GRADIENT,
+    STARRY_NIGHT,
+    SUNRISE,
+    SUNSET,
+    DUSK,
+    BLUE_HOUR,
+    DAYLIGHT,
+    NIGHT,
+    OASIS,
+    SPRING,
+    /** Shown as "Canyon". The stored name stays SANDS so saved themes and backups keep working. */
+    SANDS,
+    AURORA,
+    TOWERING_SANDS,
+    FIREFLIES,
+    FARMHOUSE,
+    CUSTOM_IMAGE;
+
+    companion object {
+        val DEFAULT = OASIS
+
+        /**
+         * Reads a stored theme name (preferences, backups, older notes). Themes from before the
+         * glass engine no longer exist; they are mapped to the closest current one by mood.
+         */
+        fun fromStored(name: String?): ThemePreset = when (name) {
+            "DESERT_DAWN", "SUNSET_WARMTH", "DEFAULT_LIGHT" -> DESERT_DAWN
+            // Blazing Noon was replaced by Winter; people who had it (or its older ancestors) land on the new one.
+            "WINTER", "BLAZING_NOON", "LIGHT_GLASS", "OCEAN_BREEZE" -> WINTER
+            "TWILIGHT_GRADIENT", "LAVENDER_DREAM" -> TWILIGHT_GRADIENT
+            "STARRY_NIGHT", "DEFAULT_DARK", "AMOLED_BLACK", "FOREST_MIST", "DARK_GLASS", "SHINING_STARS_GLASS" -> STARRY_NIGHT
+            "SUNRISE" -> SUNRISE
+            "SUNSET" -> SUNSET
+            "DUSK" -> DUSK
+            "BLUE_HOUR" -> BLUE_HOUR
+            "DAYLIGHT" -> DAYLIGHT
+            "NIGHT" -> NIGHT
+            "OASIS" -> OASIS
+            "SPRING" -> SPRING
+            "SANDS" -> SANDS
+            "AURORA" -> AURORA
+            "TOWERING_SANDS" -> TOWERING_SANDS
+            "FIREFLIES" -> FIREFLIES
+            "FARMHOUSE" -> FARMHOUSE
+            "CUSTOM_IMAGE" -> CUSTOM_IMAGE
+            else -> DEFAULT
+        }
+    }
 }
 
 data class OffsetPosition(val x: Float, val y: Float)
@@ -76,7 +119,7 @@ data class NoteTheme(
     val customImageUri: String? = null, // Source image for palette extraction
     val backgroundImageUri: String? = null, // Actual displayed wallpaper behind content
     val backgroundBlurRadius: Float = 0f, // 0..25 dp blur
-    val selectedPreset: ThemePreset = ThemePreset.DEFAULT_LIGHT
+    val selectedPreset: ThemePreset = ThemePreset.DESERT_DAWN
 )
 
 data class TodoProgress(val total: Int = 0, val completed: Int = 0)
@@ -103,8 +146,15 @@ data class Note(
     val theme: NoteTheme? = null,
     val location: NoteLocation? = null, // V1.1 Geotag location metadata
     val version: Long = 1L, // Incrementing counter for CRDT/LWW resolution
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    // Nullable on purpose: notes from older backups / peers (Gson skips defaults) arrive with null here.
+    val tags: List<String>? = null,
+    val folder: String? = null, // Folder name; notes with the same name are grouped together
+    /** Package name of the app this note was shared from (e.g. "com.zhiliaoapp.musically"); null for notes written here. */
+    val sourceApp: String? = null
 )
+
+val Note.tagList: List<String> get() = tags ?: emptyList()
 
 /**
  * Peer-to-Peer delta payload for CRDT state updates
@@ -127,3 +177,6 @@ data class RemoteCursorPosition(
     val isDrawing: Boolean = false,
     val strokeColorHex: String = "#7C9885"
 )
+
+/** Notes created from AI output (Haven, Ask AI, AI Actions) land in this Capsule folder unless told otherwise. */
+const val HAVEN_AI_FOLDER = "Haven AI"

@@ -1,5 +1,23 @@
 package com.mucephei.app.ui.screens
 
+import com.mucephei.app.ui.components.GlassChoiceTile
+import com.mucephei.app.sync.isLinked
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import com.mucephei.app.ui.components.GlassSegmented
+import com.mucephei.app.ui.components.glassAccent2
+import com.mucephei.app.ui.components.glassAccent
+import com.mucephei.app.ui.components.GlassTextField
+import com.mucephei.app.ui.components.GlassStatusChip
+import com.mucephei.app.ui.components.GlassButton
+import com.mucephei.app.ui.components.GlassSection
+import com.mucephei.app.ui.components.GlassDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,12 +34,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.QrCode
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,7 +72,7 @@ import com.mucephei.app.sync.OpenVpnEngine
 import com.mucephei.app.sync.P2pConnectionStatus
 import com.mucephei.app.sync.P2pSyncEngine
 import com.mucephei.app.sync.VpnProfile
-import com.mucephei.app.sync.VpnStatus
+import com.mucephei.app.sync.VpnHandoff
 import com.mucephei.app.theme.HandwritingTypography
 import com.mucephei.app.theme.ThemePreferences
 import com.mucephei.app.theme.sketchyBorder
@@ -68,32 +86,27 @@ import com.mucephei.app.theme.sketchyBorder
 @Composable
 fun P2pSyncDialog(
     p2pEngine: P2pSyncEngine,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** The notes on this phone, so the dialog can show and change which ones are shared. */
+    notes: List<com.mucephei.app.data.model.Note> = emptyList(),
+    onSetShared: (com.mucephei.app.data.model.Note, Boolean) -> Unit = { _, _ -> },
+    onOpenLiveCanvas: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val themePrefs = remember { ThemePreferences(context) }
     val openVpnEngine = remember { OpenVpnEngine(context) }
-    val vpnState by openVpnEngine.vpnState.collectAsState()
+    // One link for the whole app: closing this dialog must not drop an internet room.
+    val internetLink = remember { com.mucephei.app.sync.internet.InternetLinkHolder.get(context, p2pEngine) }
 
     val syncState by p2pEngine.syncState.collectAsState()
     val detectedLocalIp = remember { p2pEngine.getLocalIpAddress() }
 
     var hostIpInput by remember { mutableStateOf(themePrefs.lastHostIp.ifBlank { detectedLocalIp }) }
     var roomCodeInput by remember { mutableStateOf(themePrefs.lastRoomCode) }
-    var customHostRoomCode by remember { mutableStateOf(themePrefs.customRoomCode) }
 
     val savedProfiles = remember { openVpnEngine.getSavedProfiles() }
     var selectedVpnProfile by remember { mutableStateOf<VpnProfile?>(savedProfiles.firstOrNull()) }
     var showVpnDropdown by remember { mutableStateOf(false) }
-
-    LaunchedEffect(vpnState.assignedTunnelIp) {
-        vpnState.assignedTunnelIp?.let { tunnelIp ->
-            if (tunnelIp.isNotBlank()) {
-                hostIpInput = tunnelIp
-                themePrefs.lastHostIp = tunnelIp
-            }
-        }
-    }
 
     // Launcher for importing .ovpn files
     val ovpnPickerLauncher = rememberLauncherForActivityResult(
@@ -115,332 +128,635 @@ fun P2pSyncDialog(
 
     val primaryButtonContentColor = if (MaterialTheme.colorScheme.primary.luminance() > 0.5f) Color.Black else Color.White
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .sketchyBorder(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                    strokeWidth = 1.dp,
-                    cornerRadius = 18.dp
-                ),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "P2P Mesh & Remote Sync",
-                        style = HandwritingTypography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                        )
-                    }
-                }
+    val accent = glassAccent()
+    val accent2 = glassAccent2()
+    val disconnected = syncState.status == P2pConnectionStatus.DISCONNECTED || syncState.status == P2pConnectionStatus.ERROR
+    val connectedToRoom = !disconnected && syncState.roomCode.isNotBlank()
+    var tab by remember { mutableStateOf(0) }
+    // Remote (VPN) connection: the other device's tunnel address and room code, entered after choosing a profile.
+    var vpnPeerInput by remember { mutableStateOf(themePrefs.lastHostIp.takeIf { it != detectedLocalIp }.orEmpty()) }
+    var vpnCodeInput by remember { mutableStateOf(themePrefs.lastRoomCode) }
+    // The profile was handed to the VPN app and we are waiting for the tunnel to come up.
+    var vpnWaiting by remember { mutableStateOf(false) }
+    var vpnNote by remember { mutableStateOf<String?>(null) }
+    // Remote tab: null = choosing, "join" = entering the other phone's address. (Hosting is shown from the sync state.)
+    var remoteMode by remember { mutableStateOf<String?>(null) }
+    // A real VPN tunnel on this phone (any VPN app). Looked up again when the tab, the VPN or the sync state changes.
+    var tunnelCheck by remember { mutableStateOf(0) }
+    val detectedTunnel = remember(tunnelCheck, tab, syncState.status) { p2pEngine.getTunnelIpAddress() }
+    val vpnConnected = detectedTunnel != null
 
-                Spacer(modifier = Modifier.height(8.dp))
+    // After handing the profile to the VPN app, look for the real tunnel every couple of seconds (for up to two minutes).
+    LaunchedEffect(vpnWaiting) {
+        var waited = 0L
+        while (vpnWaiting && waited < 120_000L) {
+            kotlinx.coroutines.delay(1_500L)
+            waited += 1_500L
+            tunnelCheck++
+        }
+        vpnWaiting = false
+    }
+    LaunchedEffect(detectedTunnel) {
+        if (detectedTunnel != null) {
+            vpnWaiting = false
+            vpnNote = null
+        }
+    }
 
-                // Connection Status Badges
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Local Mesh Status
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                when (syncState.status) {
-                                    P2pConnectionStatus.CONNECTED_COOP_ROOM -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                    P2pConnectionStatus.SYNCING -> Color(0xFFD97706).copy(alpha = 0.2f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                shape = RoundedCornerShape(8.dp)
+    // null: choosing; "host" or "join": the chosen path
+    var mode by remember { mutableStateOf<String?>(null) }
+    var pickedHost by remember { mutableStateOf<com.mucephei.app.sync.DiscoveredHost?>(null) }
+    var manualAddress by remember { mutableStateOf(false) }
+    val discovered by p2pEngine.discoveredHosts.collectAsState()
+    val linked = syncState.isLinked
+    val pairing = syncState.status == P2pConnectionStatus.PAIRING
+
+    val summary = buildString {
+        append(
+            if (disconnected) "Not connected"
+            else syncState.status.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+        )
+        if (connectedToRoom) append(" \u00B7 room ").append(syncState.roomCode)
+        if (vpnConnected) append(" \u00B7 VPN on")
+    }
+
+    GlassDialog(
+        title = "Sync",
+        subtitle = summary,
+        icon = Icons.Rounded.Wifi,
+        onDismiss = onDismiss,
+        footer = {
+            GlassButton(text = "Done", onClick = onDismiss, modifier = Modifier.weight(1f), filled = true)
+        }
+    ) {
+        GlassSegmented(
+            options = listOf("Nearby", "Remote (VPN)", "Internet"),
+            selectedIndex = tab,
+            onSelect = { tab = it }
+        )
+        if (syncState.errorMessage != null) {
+            Text(
+                text = syncState.errorMessage!!,
+                style = HandwritingTypography.labelMedium,
+                color = Color(0xFFFF7A70)
+            )
+        }
+
+        if (tab == 0) {
+            // Look for hosts only while the person is on the "join" screen.
+            val searching = disconnected && mode == "join"
+            androidx.compose.runtime.DisposableEffect(searching) {
+                if (searching) p2pEngine.startDiscovery()
+                onDispose { p2pEngine.stopDiscovery() }
+            }
+
+            when {
+                // ── Connected ──────────────────────────────────────────────────────────────
+                linked -> {
+                    GlassSection(title = "Connected", icon = Icons.Rounded.Wifi) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(10.dp).background(Color(0xFF6EE7A8), CircleShape))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = syncState.peerName ?: "Your partner",
+                                style = HandwritingTypography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            .padding(8.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Wifi, contentDescription = "Mesh", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Mesh: ${syncState.status.name}",
-                            style = HandwritingTypography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    // OpenVPN Status
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                when (vpnState.status) {
-                                    VpnStatus.CONNECTED -> Color(0xFF1D4ED8).copy(alpha = 0.2f)
-                                    VpnStatus.CONNECTING -> Color(0xFFD97706).copy(alpha = 0.2f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .padding(8.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.VpnKey, contentDescription = "VPN", tint = Color(0xFF2563EB), modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "VPN: ${vpnState.status.name}",
-                            style = HandwritingTypography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                if (syncState.errorMessage != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = syncState.errorMessage!!,
-                        style = HandwritingTypography.labelMedium,
-                        color = Color.Red
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // SECTION 1: Local P2P Co-Op Mesh Pairing (Clean & Easy 1-Tap)
-                if (syncState.status == P2pConnectionStatus.DISCONNECTED || syncState.status == P2pConnectionStatus.ERROR) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "LOCAL MESH CO-OP:",
-                            style = HandwritingTypography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (themePrefs.lastHostIp.isNotBlank() && themePrefs.lastRoomCode.isNotBlank()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                    .clickable {
-                                        hostIpInput = themePrefs.lastHostIp
-                                        roomCodeInput = themePrefs.lastRoomCode
-                                        p2pEngine.joinRoom(hostIp = hostIpInput, roomCode = roomCodeInput)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(imageVector = Icons.Default.FlashOn, contentDescription = "Quick", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text("1-Tap Connect", style = HandwritingTypography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            }
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    OutlinedTextField(
-                        value = hostIpInput,
-                        onValueChange = {
-                            hostIpInput = it
-                            themePrefs.lastHostIp = it
-                        },
-                        label = { Text("Peer Host IP Address", style = HandwritingTypography.bodyMedium) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = roomCodeInput,
-                        onValueChange = {
-                            roomCodeInput = it
-                            themePrefs.lastRoomCode = it
-                        },
-                        label = { Text("6-Digit Peer Room Code", style = HandwritingTypography.bodyMedium) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Button(
-                        onClick = {
-                            themePrefs.lastHostIp = hostIpInput
-                            themePrefs.lastRoomCode = roomCodeInput
-                            p2pEngine.joinRoom(hostIp = hostIpInput, roomCode = roomCodeInput)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(text = "Connect & Pair Peer Journal", style = HandwritingTypography.titleMedium, color = Color.White)
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedTextField(
-                        value = customHostRoomCode,
-                        onValueChange = {
-                            customHostRoomCode = it
-                            themePrefs.customRoomCode = it
-                        },
-                        label = { Text("Custom Host Room Code (Optional)", style = HandwritingTypography.bodyMedium) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Button(
-                        onClick = {
-                            p2pEngine.startHostingRoom(customRoomCode = customHostRoomCode.ifBlank { null })
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(imageVector = Icons.Default.QrCode, contentDescription = "Host", tint = primaryButtonContentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Create Co-Op Room", style = HandwritingTypography.titleMedium, color = primaryButtonContentColor)
-                    }
-
-                } else if (syncState.roomCode.isNotBlank()) {
-                    Text(
-                        text = "Host IP: ${syncState.hostIp}",
-                        style = HandwritingTypography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Your Room Code:",
-                        style = HandwritingTypography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                    )
-                    Text(
-                        text = syncState.roomCode,
-                        style = HandwritingTypography.displayLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Button(
-                        onClick = { p2pEngine.disconnect() },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Disconnect Room", style = HandwritingTypography.titleMedium, color = Color.White)
+                        Text(
+                            text = "Sent ${syncState.notesSent} \u00B7 received ${syncState.notesReceived}" +
+                                (if (syncState.filesPending > 0) " \u00B7 ${syncState.filesPending} files arriving" else "") +
+                                (if (syncState.status == P2pConnectionStatus.SYNCING) " \u00B7 syncing\u2026" else ""),
+                            style = HandwritingTypography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            GlassButton(
+                                text = "Live canvas",
+                                icon = Icons.Rounded.Brush,
+                                filled = true,
+                                modifier = Modifier.weight(1.2f),
+                                onClick = {
+                                    onDismiss()
+                                    onOpenLiveCanvas()
+                                }
+                            )
+                            GlassButton(
+                                text = "Sync now",
+                                icon = Icons.Rounded.Sync,
+                                modifier = Modifier.weight(1f),
+                                onClick = { p2pEngine.syncNow() }
+                            )
+                        }
+                        GlassButton(
+                            text = "Disconnect",
+                            tint = Color(0xFFFF7A70),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                p2pEngine.disconnect()
+                                mode = null
+                            }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                // ── Waiting for someone (host) ──────────────────────────────────────────────
+                pairing && syncState.isServerHost -> {
+                    GlassSection(title = "Your room is open", icon = Icons.Rounded.Wifi) {
+                        Text(
+                            "On the other phone: Sync \u203A Join a room \u203A tap this device, then enter",
+                            style = HandwritingTypography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        Text(syncState.roomCode, style = HandwritingTypography.displayLarge, color = accent)
+                        Text(
+                            "Shown as \u201C${p2pEngine.deviceName()}\u201D \u00B7 ${syncState.hostIp}:${syncState.hostPort}",
+                            style = HandwritingTypography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Waiting for a device\u2026", style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                        }
+                        GlassButton(
+                            text = "Close the room",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                p2pEngine.disconnect()
+                                mode = null
+                            }
+                        )
+                    }
+                }
 
-                // SECTION 2: OpenVPN Remote Sync (Clean & Organized)
-                Text(
-                    text = "OPENVPN REMOTE TUNNEL:",
-                    style = HandwritingTypography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+                // ── Connecting (join) ───────────────────────────────────────────────────────
+                pairing -> {
+                    GlassSection(title = "Connecting\u2026", icon = Icons.Rounded.Wifi) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Talking to ${syncState.hostIp}", style = HandwritingTypography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        GlassButton(text = "Cancel", modifier = Modifier.fillMaxWidth(), onClick = { p2pEngine.disconnect() })
+                    }
+                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (savedProfiles.isNotEmpty()) {
-                        ExposedDropdownMenuBox(
-                            expanded = showVpnDropdown,
-                            onExpandedChange = { showVpnDropdown = !showVpnDropdown },
-                            modifier = Modifier.weight(1.3f)
-                        ) {
-                            OutlinedTextField(
-                                value = selectedVpnProfile?.profileName ?: "Select Profile",
-                                onValueChange = {},
-                                readOnly = true,
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showVpnDropdown) },
-                                modifier = Modifier
-                                    .menuAnchor()
-                                    .fillMaxWidth(),
-                                textStyle = HandwritingTypography.labelMedium,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            ExposedDropdownMenu(
-                                expanded = showVpnDropdown,
-                                onDismissRequest = { showVpnDropdown = false }
-                            ) {
-                                savedProfiles.forEach { profile ->
-                                    DropdownMenuItem(
-                                        text = { Text(profile.profileName, style = HandwritingTypography.bodyMedium) },
-                                        onClick = {
-                                            selectedVpnProfile = profile
-                                            openVpnEngine.importOvpnConfig(profile.profileName, profile.configContent)
-                                            showVpnDropdown = false
-                                        }
+                // ── Choose ──────────────────────────────────────────────────────────────────
+                mode == null || mode == "host" -> {
+                    GlassSection(
+                        title = "Sync with another phone",
+                        icon = Icons.Rounded.Wifi,
+                        description = "Both phones on the same Wi-Fi. Only the notes you share are synced, with their reactions."
+                    ) {
+                        GlassChoiceTile(
+                            title = "Start a room",
+                            subtitle = "Get a code to give to the other phone",
+                            selected = false,
+                            onClick = {
+                                mode = "host"
+                                p2pEngine.startHostingRoom()
+                            },
+                            leading = { Icon(Icons.Rounded.QrCode, contentDescription = null, tint = accent) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassChoiceTile(
+                            title = "Join a room",
+                            subtitle = "Find the other phone and enter its code",
+                            selected = false,
+                            onClick = { mode = "join" },
+                            leading = { Icon(Icons.Rounded.FlashOn, contentDescription = null, tint = accent) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // ── Join ────────────────────────────────────────────────────────────────────
+                else -> {
+                    GlassSection(title = "Join a room", icon = Icons.Rounded.Wifi) {
+                        if (!manualAddress) {
+                            if (discovered.isEmpty()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        "Looking for rooms nearby\u2026 start one on the other phone.",
+                                        style = HandwritingTypography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                     )
                                 }
                             }
+                            discovered.forEach { host ->
+                                GlassChoiceTile(
+                                    title = host.name,
+                                    subtitle = "${host.host}:${host.port}",
+                                    selected = pickedHost == host,
+                                    onClick = {
+                                        pickedHost = host
+                                        hostIpInput = host.host
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            GlassTextField(
+                                value = hostIpInput,
+                                onValueChange = {
+                                    hostIpInput = it
+                                    themePrefs.lastHostIp = it
+                                },
+                                label = "Host address"
+                            )
                         }
-                    }
-
-                    Button(
-                        onClick = { ovpnPickerLauncher.launch("*/*") },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(imageVector = Icons.Default.FileOpen, contentDescription = "Import", tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Import .ovpn", style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                        if (pickedHost != null || manualAddress) {
+                            GlassTextField(
+                                value = roomCodeInput,
+                                onValueChange = { roomCodeInput = it.filter { c -> c.isDigit() }.take(8) },
+                                label = "Room code"
+                            )
+                            GlassButton(
+                                text = "Connect",
+                                filled = true,
+                                enabled = roomCodeInput.length >= 4 && hostIpInput.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    themePrefs.lastHostIp = hostIpInput
+                                    themePrefs.lastRoomCode = roomCodeInput
+                                    p2pEngine.joinRoom(
+                                        hostIp = hostIpInput,
+                                        port = if (manualAddress) 8888 else (pickedHost?.port ?: 8888),
+                                        roomCode = roomCodeInput
+                                    )
+                                }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            GlassButton(
+                                text = if (manualAddress) "Find nearby" else "Enter address",
+                                modifier = Modifier.weight(1f),
+                                onClick = { manualAddress = !manualAddress }
+                            )
+                            GlassButton(
+                                text = "Back",
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    mode = null
+                                    pickedHost = null
+                                    manualAddress = false
+                                }
+                            )
+                        }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Button(
-                    onClick = {
-                        if (vpnState.status == VpnStatus.CONNECTED) {
-                            openVpnEngine.disconnectVpn()
-                        } else {
-                            openVpnEngine.connectVpn(selectedVpnProfile)
+            // ── What is shared ─────────────────────────────────────────────────────────────
+            val sharedCount = notes.count { !it.isPrivate }
+            GlassSection(
+                title = "Shared notes",
+                icon = Icons.Rounded.Lock,
+                description = "Only these sync, with their reactions. Private notes never leave this phone."
+            ) {
+                Text(
+                    "$sharedCount of ${notes.size} notes shared",
+                    style = HandwritingTypography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (notes.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        GlassButton(
+                            text = "Share all",
+                            modifier = Modifier.weight(1f),
+                            onClick = { notes.filter { it.isPrivate }.forEach { onSetShared(it, true) } }
+                        )
+                        GlassButton(
+                            text = "Make all private",
+                            modifier = Modifier.weight(1f),
+                            onClick = { notes.filter { !it.isPrivate }.forEach { onSetShared(it, false) } }
+                        )
+                    }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        notes.take(150).forEach { n ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = n.title.ifBlank { n.bodyText.take(40).ifBlank { "Untitled" } },
+                                    style = HandwritingTypography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                androidx.compose.material3.Switch(
+                                    checked = !n.isPrivate,
+                                    onCheckedChange = { onSetShared(n, it) }
+                                )
+                            }
                         }
+                    }
+                }
+            }
+        } else if (tab == 1) {
+            GlassSection(
+                title = "Remote tunnel",
+                icon = Icons.Rounded.VpnKey,
+                description = "Sync over the internet. Both phones must be on the same VPN."
+            ) {
+                if (savedProfiles.isNotEmpty()) {
+                    ExposedDropdownMenuBox(
+                        expanded = showVpnDropdown,
+                        onExpandedChange = { showVpnDropdown = !showVpnDropdown }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedVpnProfile?.profileName ?: "Select profile",
+                            onValueChange = {},
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = showVpnDropdown) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth(),
+                            textStyle = HandwritingTypography.bodyMedium,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = accent,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.28f)
+                            )
+                        )
+                        ExposedDropdownMenu(
+                            expanded = showVpnDropdown,
+                            onDismissRequest = { showVpnDropdown = false }
+                        ) {
+                            savedProfiles.forEach { profile ->
+                                DropdownMenuItem(
+                                    text = { Text(profile.profileName, style = HandwritingTypography.bodyMedium) },
+                                    onClick = {
+                                        selectedVpnProfile = profile
+                                        openVpnEngine.importOvpnConfig(profile.profileName, profile.configContent)
+                                        showVpnDropdown = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                GlassButton(
+                    text = if (savedProfiles.isEmpty()) "Import a .ovpn profile" else "Import another profile",
+                    icon = Icons.Rounded.FileOpen,
+                    tint = accent2,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { ovpnPickerLauncher.launch("*/*") }
+                )
+                GlassButton(
+                    text = when {
+                        vpnConnected -> "Open VPN settings"
+                        vpnWaiting -> "Waiting for the VPN\u2026"
+                        else -> "Connect with your VPN app"
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (vpnState.status == VpnStatus.CONNECTED) Color(0xFFDC2626) else Color(0xFF2563EB)
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                    filled = !vpnConnected,
+                    enabled = vpnConnected || (selectedVpnProfile != null && !vpnWaiting),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (vpnConnected) {
+                            // The tunnel belongs to the VPN app: it is switched off there or in the system VPN settings.
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS)
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        } else {
+                            when (openVpnEngine.openInVpnClient(selectedVpnProfile)) {
+                                VpnHandoff.OPENED -> {
+                                    vpnWaiting = true
+                                    vpnNote = "Tap connect in your VPN app, then come back here."
+                                }
+                                VpnHandoff.NO_CLIENT ->
+                                    vpnNote = "No OpenVPN app found. Install OpenVPN for Android or OpenVPN Connect, then try again."
+                                VpnHandoff.FAILED ->
+                                    vpnNote = "The profile could not be opened. Import it in your VPN app by hand."
+                            }
+                        }
+                    }
+                )
+                vpnNote?.takeIf { !vpnConnected }?.let { note ->
                     Text(
-                        text = if (vpnState.status == VpnStatus.CONNECTED) "Disconnect VPN Tunnel" else "Connect VPN Tunnel",
-                        style = HandwritingTypography.titleMedium,
-                        color = Color.White
+                        text = note,
+                        style = HandwritingTypography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
                 }
-
-                if (vpnState.assignedTunnelIp != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                if (detectedTunnel != null) {
                     Text(
-                        text = "Tunnel Active: ${vpnState.assignedTunnelIp}",
+                        text = "VPN active on this phone \u00B7 tunnel address $detectedTunnel",
                         style = HandwritingTypography.labelMedium,
-                        color = Color(0xFF2563EB)
+                        color = accent
+                    )
+                } else {
+                    Text(
+                        text = "No active VPN found on this phone yet. Start your VPN, then check again.",
+                        style = HandwritingTypography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    GlassButton(
+                        text = "Check again",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { tunnelCheck++ }
                     )
                 }
             }
+
+            when {
+                // ── Connected ──────────────────────────────────────────────────────────────
+                linked -> {
+                    GlassSection(title = "Connected", icon = Icons.Rounded.VpnKey) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.size(10.dp).background(Color(0xFF6EE7A8), CircleShape))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = syncState.peerName ?: "Your partner",
+                                style = HandwritingTypography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "Sent ${syncState.notesSent} \u00B7 received ${syncState.notesReceived}" +
+                                (if (syncState.filesPending > 0) " \u00B7 ${syncState.filesPending} files arriving" else "") +
+                                (if (syncState.status == P2pConnectionStatus.SYNCING) " \u00B7 syncing\u2026" else ""),
+                            style = HandwritingTypography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            GlassButton(
+                                text = "Live canvas",
+                                icon = Icons.Rounded.Brush,
+                                filled = true,
+                                modifier = Modifier.weight(1.2f),
+                                onClick = {
+                                    onDismiss()
+                                    onOpenLiveCanvas()
+                                }
+                            )
+                            GlassButton(
+                                text = "Sync now",
+                                icon = Icons.Rounded.Sync,
+                                modifier = Modifier.weight(1f),
+                                onClick = { p2pEngine.syncNow() }
+                            )
+                        }
+                        GlassButton(
+                            text = "Disconnect",
+                            tint = Color(0xFFFF7A70),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                p2pEngine.disconnect()
+                                remoteMode = null
+                            }
+                        )
+                    }
+                }
+
+                // ── Waiting for someone (host) ──────────────────────────────────────────────
+                pairing && syncState.isServerHost -> {
+                    GlassSection(title = "Your room is open", icon = Icons.Rounded.VpnKey) {
+                        Text(
+                            "On the other phone: Sync \u203A Remote (VPN) \u203A Join a room, then enter this address and code",
+                            style = HandwritingTypography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        Text(
+                            "${syncState.hostIp}:${syncState.hostPort}",
+                            style = HandwritingTypography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(syncState.roomCode, style = HandwritingTypography.displayLarge, color = accent)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Waiting for a device\u2026", style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                        }
+                        GlassButton(
+                            text = "Close the room",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                p2pEngine.disconnect()
+                                remoteMode = null
+                            }
+                        )
+                    }
+                }
+
+                // ── Connecting (join) ───────────────────────────────────────────────────────
+                pairing -> {
+                    GlassSection(title = "Connecting\u2026", icon = Icons.Rounded.VpnKey) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Talking to ${syncState.hostIp}", style = HandwritingTypography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        GlassButton(
+                            text = "Cancel",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                p2pEngine.disconnect()
+                            }
+                        )
+                    }
+                }
+
+                // ── Choose ──────────────────────────────────────────────────────────────────
+                remoteMode == null -> {
+                    GlassSection(
+                        title = "Sync over the tunnel",
+                        icon = Icons.Rounded.VpnKey,
+                        description = "Both phones on the same VPN. Only the notes you share are synced, with their reactions."
+                    ) {
+                        GlassChoiceTile(
+                            title = "Start a room",
+                            subtitle = if (detectedTunnel != null) "Get an address and a code to give to the other phone"
+                            else "Needs an active VPN on this phone",
+                            selected = false,
+                            onClick = {
+                                val tunnel = detectedTunnel
+                                if (tunnel == null) {
+                                    tunnelCheck++
+                                } else {
+                                    p2pEngine.startHostingRoom(remoteAddress = tunnel)
+                                }
+                            },
+                            leading = { Icon(Icons.Rounded.QrCode, contentDescription = null, tint = accent) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        GlassChoiceTile(
+                            title = "Join a room",
+                            subtitle = "Enter the other phone's address and code",
+                            selected = false,
+                            onClick = { remoteMode = "join" },
+                            leading = { Icon(Icons.Rounded.FlashOn, contentDescription = null, tint = accent) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (detectedTunnel == null) {
+                            Text(
+                                text = "Start your VPN first, then tap Start a room again.",
+                                style = HandwritingTypography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+
+                // ── Join ────────────────────────────────────────────────────────────────────
+                else -> {
+                    GlassSection(title = "Join a room", icon = Icons.Rounded.VpnKey) {
+                        GlassTextField(
+                            value = vpnPeerInput,
+                            onValueChange = { vpnPeerInput = it.trim() },
+                            label = "Other phone's address (ip or ip:port)"
+                        )
+                        GlassTextField(
+                            value = vpnCodeInput,
+                            onValueChange = { vpnCodeInput = it.filter { c -> c.isDigit() }.take(8) },
+                            label = "Room code"
+                        )
+                        GlassButton(
+                            text = if (detectedTunnel == null) "Connect the VPN first" else "Connect",
+                            filled = true,
+                            enabled = detectedTunnel != null && vpnPeerInput.isNotBlank() && vpnCodeInput.length >= 4,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                themePrefs.lastHostIp = vpnPeerInput
+                                themePrefs.lastRoomCode = vpnCodeInput
+                                val parts = vpnPeerInput.split(":")
+                                p2pEngine.joinRoom(
+                                    hostIp = parts[0],
+                                    port = parts.getOrNull(1)?.toIntOrNull() ?: 8888,
+                                    roomCode = vpnCodeInput
+                                )
+                            }
+                        )
+                        GlassButton(
+                            text = "Back",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { remoteMode = null }
+                        )
+                    }
+                }
+            }
+        } else {
+            // Direct internet sync (hole punching), no VPN or server needed.
+            InternetSyncSection(
+                p2pEngine = p2pEngine,
+                link = internetLink,
+                onDismiss = onDismiss,
+                onOpenLiveCanvas = onOpenLiveCanvas
+            )
         }
     }
 }
@@ -451,3 +767,27 @@ private fun Color.luminance(): Float {
     val b = blue
     return 0.2126f * r + 0.7152f * g + 0.0722f * b
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun P2pSyncDialogPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember {
+        androidx.room.Room.inMemoryDatabaseBuilder(context, com.mucephei.app.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+    val p2pEngine = remember { P2pSyncEngine(db.noteDao(), context.cacheDir) }
+    com.mucephei.app.theme.GlassMaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(),
+        typography = androidx.compose.material3.Typography(),
+        glassify = true
+    ) {
+        P2pSyncDialog(
+            p2pEngine = p2pEngine,
+            onDismiss = {}
+        )
+    }
+}
+
+

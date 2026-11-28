@@ -1,5 +1,10 @@
 package com.mucephei.app
 
+import com.mucephei.app.ui.components.LocalAskAi
+import com.mucephei.app.ui.components.AskAiHost
+import com.mucephei.app.ui.components.AskAiController
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.produceState
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -52,14 +57,22 @@ import com.mucephei.app.data.model.ThemePreset
 import com.mucephei.app.sync.ConnectionManager
 import com.mucephei.app.sync.ConnectionProfile
 import com.mucephei.app.sync.OpenVpnEngine
+import com.mucephei.app.theme.GlassMaterialTheme
 import com.mucephei.app.theme.HandwritingTypography
 import com.mucephei.app.theme.PaletteEngine
 import com.mucephei.app.theme.ThemePreferences
-import com.mucephei.app.ui.screens.EncryptedBackupDialog
+import com.mucephei.app.ui.screens.BackupDialog
+import com.mucephei.app.ui.screens.CrashRecoveryDialog
+import com.mucephei.app.ui.screens.RestoreReportDialog
+import com.mucephei.app.sync.backup.CrashGuard
 import com.mucephei.app.ui.screens.Capsule
 import com.mucephei.app.ui.screens.HavenRequest
 import com.mucephei.app.ui.screens.MainPagerContainer
 import com.mucephei.app.ui.screens.NoteDetailScreen
+import com.mucephei.app.ui.screens.oasis.OasisOpenRequest
+import com.mucephei.app.ui.dialogs.HavenShare
+import com.mucephei.app.ui.dialogs.HavenShareSheet
+import com.mucephei.app.ui.components.extractUrls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,8 +85,16 @@ class MainActivity : ComponentActivity() {
     var sharedNoteId by mutableStateOf<String?>(null)
         private set
 
-    var sharedWebUrl by mutableStateOf<String?>(null)
+    var oasisRequest by mutableStateOf<OasisOpenRequest?>(null)
         private set
+
+    var havenShare by mutableStateOf<HavenShare?>(null)
+        private set
+
+    /** Opens [url] in Oasis (a blank url just brings Oasis to the front). */
+    fun openUrlInOasis(url: String) {
+        oasisRequest = OasisOpenRequest(url)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,9 +114,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        handleIncomingIntent(intent)
+        // Full screen: the app draws under the notch / camera cut-out as well as under the system bars.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        // Only act on a fresh launch; after a rotation the same intent must not run again.
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
         val themePrefs = ThemePreferences(this)
+        com.mucephei.app.theme.SceneryAnimation.load(themePrefs)
+        com.mucephei.app.util.ShareSource.loadSettings(this)
+        com.mucephei.app.ui.components.MarkdownSymbols.load(this)
         val app = application as MuCepheiApplication
 
         setContent {
@@ -118,8 +151,11 @@ class MainActivity : ComponentActivity() {
 
             // Dynamic Auto-Night Mode switch
             val activePreset = remember(selectedPreset, isAutoNightMode, isSystemDark, isNightTime) {
-                if (isAutoNightMode && (isSystemDark || isNightTime) && selectedPreset == ThemePreset.SUNSET_WARMTH) {
-                    ThemePreset.DEFAULT_DARK
+                // Auto night: any daytime theme becomes Starry Night after dark.
+                if (isAutoNightMode && (isSystemDark || isNightTime) &&
+                    selectedPreset != ThemePreset.STARRY_NIGHT && selectedPreset != ThemePreset.NIGHT && selectedPreset != ThemePreset.AURORA && selectedPreset != ThemePreset.FIREFLIES && selectedPreset != ThemePreset.CUSTOM_IMAGE
+                ) {
+                    ThemePreset.STARRY_NIGHT
                 } else {
                     selectedPreset
                 }
@@ -135,30 +171,61 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // Sync System Status & Navigation Bar colors with active Theme ColorScheme & Wallpaper
-            SideEffect {
-                val isDarkBg = colorScheme.background.toArgb().let { argb ->
-                    (0.299 * ((argb shr 16) and 0xFF) + 0.587 * ((argb shr 8) and 0xFF) + 0.114 * (argb and 0xFF)) < 128
+            // Glow colours follow the wallpaper's own palette whenever one is set.
+            val wallpaperGlow by produceState<Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>?>(
+                initialValue = null,
+                key1 = wallpaperPath
+            ) {
+                val path = wallpaperPath
+                value = if (path.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+                    PaletteEngine.extractGlowColors(path)
                 }
+            }
 
-                val systemBarColor = if (wallpaperPath != null) {
-                    android.graphics.Color.TRANSPARENT
-                } else {
-                    colorScheme.background.toArgb()
+            // Brightness of the wallpaper's top and bottom edges, to pick light/dark system icons.
+            val wallpaperEdges by produceState<Pair<Float, Float>?>(initialValue = null, key1 = wallpaperPath) {
+                val path = wallpaperPath
+                value = if (path.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+                    PaletteEngine.edgeLuminances(path)
                 }
+            }
+
+            // System bars are fully transparent, so the status bar and the navigation bar are simply the
+            // theme's sky (or the wallpaper) showing through. Only the icon colour adapts.
+            SideEffect {
+                val bgLum = colorScheme.background.luminance()
+                val a = wallpaperAlpha
+                val edges = wallpaperEdges
+                val topLum = if (wallpaperPath != null && edges != null) edges.first * (1f - a) + bgLum * a else bgLum
+                val bottomLum = if (wallpaperPath != null && edges != null) edges.second * (1f - a) + bgLum * a else bgLum
+                val clear = android.graphics.Color.TRANSPARENT
 
                 enableEdgeToEdge(
-                    statusBarStyle = if (isDarkBg) {
-                        SystemBarStyle.dark(systemBarColor)
+                    statusBarStyle = if (topLum < 0.5f) {
+                        SystemBarStyle.dark(clear)
                     } else {
-                        SystemBarStyle.light(systemBarColor, systemBarColor)
+                        SystemBarStyle.light(clear, clear)
                     },
-                    navigationBarStyle = if (isDarkBg) {
-                        SystemBarStyle.dark(systemBarColor)
+                    navigationBarStyle = if (bottomLum < 0.5f) {
+                        SystemBarStyle.dark(clear)
                     } else {
-                        SystemBarStyle.light(systemBarColor, systemBarColor)
+                        SystemBarStyle.light(clear, clear)
                     }
                 )
+                hideStatusBar()
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                    window.isStatusBarContrastEnforced = false
+                }
+            }
+
+            val askAiController = remember { AskAiController() }
+            // Remembered so providing it does not restart the whole UI on every recomposition.
+            val linkOpener = remember {
+                { url: String ->
+                    askAiController.close()
+                    openUrlInOasis(url)
+                }
             }
 
             // Apply font density scale multiplier
@@ -177,19 +244,23 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalDensity provides customDensity,
                 LocalLayoutDirection provides appLayoutDirection,
-                LocalHighestRefreshRate provides highestRefreshRate
+                LocalHighestRefreshRate provides highestRefreshRate,
+                LocalAskAi provides askAiController,
+                com.mucephei.app.ui.components.LocalLinkOpener provides linkOpener
             ) {
-                MaterialTheme(
+                GlassMaterialTheme(
                     colorScheme = colorScheme,
-                    typography = HandwritingTypography
+                    typography = HandwritingTypography,
+                    glassify = glassifyEnabled,
+                    glowOverride = wallpaperGlow
                 ) {
                     Box(modifier = Modifier.fillMaxSize().preferredHighestRefreshRate()) {
                         // 1. Base theme background color fill (skipped if custom wallpaper is active to eliminate GPU overdraw)
                         if (wallpaperPath == null) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.background
-                            ) {}
+                            com.mucephei.app.theme.GlassBackdrop(
+                                preset = activePreset,
+                                colorScheme = MaterialTheme.colorScheme
+                            )
                         }
 
                         // 2. Custom background wallpaper layer (visible everywhere behind content)
@@ -215,8 +286,8 @@ class MainActivity : ComponentActivity() {
                         com.mucephei.app.theme.ThemeVectorBackground(
                             preset = activePreset,
                             accentColor = MaterialTheme.colorScheme.primary,
-                            vectorOpacity = vectorOpacity,
-                            visible = showVectors
+                            visible = showVectors,
+                            animate = com.mucephei.app.theme.SceneryAnimation.enabled
                         )
 
                         // 4. Main App Navigation Surface
@@ -231,7 +302,10 @@ class MainActivity : ComponentActivity() {
                             MuCephiAppNavigation(
                                 app = app,
                                 initialSharedNoteId = sharedNoteId,
-                                initialWebUrl = sharedWebUrl,
+                                oasisRequest = oasisRequest,
+                                onOasisRequestConsumed = { oasisRequest = null },
+                                havenShare = havenShare,
+                                onHavenShareConsumed = { havenShare = null },
                                 onSharedNoteConsumed = { sharedNoteId = null },
                                 currentPreset = selectedPreset,
                                 currentWallpaperUri = wallpaperPath,
@@ -244,11 +318,13 @@ class MainActivity : ComponentActivity() {
                                 isGridView = isGridView,
                                 isGlassifyEnabled = glassifyEnabled,
                                 onCustomThemeExtracted = { extracted ->
+                                    // Older stored themes can carry a preset name that no longer exists.
+                                    val extractedPreset = (extracted.selectedPreset as ThemePreset?) ?: ThemePreset.CUSTOM_IMAGE
                                     customTheme = extracted
-                                    selectedPreset = extracted.selectedPreset
+                                    selectedPreset = extractedPreset
                                     // wallpaperPath updated via flow
                                     themePrefs.customTheme = extracted
-                                    themePrefs.selectedPreset = extracted.selectedPreset
+                                    themePrefs.selectedPreset = extractedPreset
                                     themePrefs.wallpaperPath = extracted.customImageUri
                                     if (extracted.customImageUri != null) {
                                         hideVectors = true
@@ -263,8 +339,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onWallpaperChanged = { path, radius ->
                                     val isNewWallpaper = wallpaperPath == null && path != null
-                                    val newRadius = if (isNewWallpaper) 0f else radius
-                                    val newAlpha = if (isNewWallpaper) 0f else wallpaperAlpha
+                                    val newRadius = if (isNewWallpaper) ThemePreferences.DEFAULT_WALLPAPER_BLUR_DP else radius
+                                    val newAlpha = if (isNewWallpaper) ThemePreferences.DEFAULT_WALLPAPER_ALPHA else wallpaperAlpha
                                     blurRadius = newRadius
                                     wallpaperAlpha = newAlpha
                                     themePrefs.wallpaperPath = path
@@ -305,6 +381,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        // 5. Ask AI: a glass sheet that floats over whichever screen is open
+                        AskAiHost(askAiController)
                     }
                 }
             }
@@ -317,8 +396,23 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    /** The status bar stays hidden everywhere in the app; swiping down from the top edge peeks at it. */
+    private fun hideStatusBar() {
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // The system can bring the bar back (dialogs, keyboard, returning from another app).
+        if (hasFocus) hideStatusBar()
+    }
+
     override fun onResume() {
         super.onResume()
+        hideStatusBar()
         try {
             reportFullyDrawn()
         } catch (_: Throwable) {
@@ -329,21 +423,45 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         val app = application as MuCepheiApplication
+        // Which launcher entry was used (see the activity-aliases in the manifest).
+        val entry = intent.component?.className.orEmpty()
+        val toHaven = entry.endsWith("ShareToHaven")
+        val toOasis = entry.endsWith("ShareToOasis")
         when (intent.action) {
+            Intent.ACTION_MAIN -> {
+                if (entry.endsWith("OasisLauncher")) openUrlInOasis("")
+            }
             Intent.ACTION_VIEW -> {
-                intent.data?.let { uri ->
-                    sharedWebUrl = uri.toString()
+                val uri = intent.data
+                if (uri != null && (uri.scheme == "http" || uri.scheme == "https")) {
+                    openUrlInOasis(uri.toString())
+                } else if (uri != null && entry.endsWith("OasisLauncher")) {
+                    openUrlInOasis("")
                 }
             }
             Intent.ACTION_SEND -> {
                 val type = intent.type ?: ""
-                if (type.startsWith("text/")) {
+                if (type.startsWith("text/") && (toHaven || toOasis)) {
+                    val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    if (!sharedText.isNullOrBlank()) {
+                        if (toHaven) {
+                            havenShare = HavenShare(sharedText)
+                        } else {
+                            val link = extractUrls(sharedText).firstOrNull()
+                            openUrlInOasis(
+                                link ?: "https://www.google.com/search?q=${Uri.encode(sharedText.trim().take(300))}"
+                            )
+                        }
+                    }
+                } else if (type.startsWith("text/")) {
                     val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
                     val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
                     val title = subject ?: ""
                     if (!sharedText.isNullOrBlank()) {
+                        val source = com.mucephei.app.util.ShareSource.detect(this, intent, sharedText)
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val note = Note(title = title, bodyText = sharedText)
+                            source?.let { com.mucephei.app.util.ShareSource.capture(applicationContext, it) }
+                            val note = Note(title = title, bodyText = sharedText, sourceApp = source)
                             app.repository.saveNote(note)
                             withContext(Dispatchers.Main) {
                                 sharedNoteId = note.id
@@ -354,14 +472,17 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
                     if (uri != null) {
+                        val source = com.mucephei.app.util.ShareSource.detect(this, intent, null)
                         lifecycleScope.launch(Dispatchers.IO) {
                             try {
+                                source?.let { com.mucephei.app.util.ShareSource.capture(applicationContext, it) }
                                 val mediaItem = copyUriToMediaDirectory(uri, type)
                                 if (mediaItem != null) {
                                     val note = Note(
                                         title = "",
                                         bodyText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: "",
-                                        media = listOf(mediaItem)
+                                        media = listOf(mediaItem),
+                                        sourceApp = source
                                     )
                                     app.repository.saveNote(note)
                                     withContext(Dispatchers.Main) {
@@ -380,8 +501,10 @@ class MainActivity : ComponentActivity() {
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
                 if (!uris.isNullOrEmpty()) {
                     val type = intent.type ?: "*/*"
+                    val source = com.mucephei.app.util.ShareSource.detect(this, intent, null)
                     lifecycleScope.launch(Dispatchers.IO) {
                         try {
+                            source?.let { com.mucephei.app.util.ShareSource.capture(applicationContext, it) }
                             val mediaItems = mutableListOf<MediaItem>()
                             uris.forEach { uri ->
                                 copyUriToMediaDirectory(uri, type)?.let { mediaItems.add(it) }
@@ -390,7 +513,8 @@ class MainActivity : ComponentActivity() {
                                 val note = Note(
                                     title = "",
                                     bodyText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: "",
-                                    media = mediaItems
+                                    media = mediaItems,
+                                    sourceApp = source
                                 )
                                 app.repository.saveNote(note)
                                 withContext(Dispatchers.Main) {
@@ -460,7 +584,10 @@ class MainActivity : ComponentActivity() {
 fun MuCephiAppNavigation(
     app: MuCepheiApplication,
     initialSharedNoteId: String?,
-    initialWebUrl: String?,
+    oasisRequest: OasisOpenRequest?,
+    onOasisRequestConsumed: () -> Unit,
+    havenShare: HavenShare?,
+    onHavenShareConsumed: () -> Unit,
     onSharedNoteConsumed: () -> Unit,
     currentPreset: ThemePreset,
     currentWallpaperUri: String?,
@@ -487,18 +614,48 @@ fun MuCephiAppNavigation(
     var showBackupDialog by remember { mutableStateOf(false) }
     var globalHavenRequest by remember { mutableStateOf<HavenRequest?>(null) }
 
-    LaunchedEffect(initialSharedNoteId) {
-        initialSharedNoteId?.let { noteId ->
-            navController.navigate("note_detail/$noteId")
-            onSharedNoteConsumed()
-        }
+    // A link was sent to Oasis while a note was open: go back to the main pager, which opens it.
+    LaunchedEffect(oasisRequest?.nonce) {
+        if (oasisRequest != null) navController.popBackStack("main_feed", false)
+    }
+
+    if (havenShare != null) {
+        HavenShareSheet(
+            share = havenShare,
+            onChoose = { request ->
+                globalHavenRequest = request
+                navController.popBackStack("main_feed", false)
+                onHavenShareConsumed()
+            },
+            onDismiss = onHavenShareConsumed
+        )
     }
 
     if (showBackupDialog) {
-        EncryptedBackupDialog(
-            backupEngine = app.backupEngine,
+        BackupDialog(
+            engine = app.backupEngine,
             onDismiss = { showBackupDialog = false }
         )
+    }
+
+    // If the last session did not end cleanly, say so and offer the gentlest fixes. The app counts as healthy
+    // once it has run normally for a few seconds.
+    val crashContext = androidx.compose.ui.platform.LocalContext.current
+    val crashReport = remember {
+        CrashGuard.pendingReport(crashContext, app.startupFixes, app.backupEngine.snapshots().isNotEmpty())
+    }
+    var showCrashDialog by remember { mutableStateOf(crashReport != null) }
+    if (showCrashDialog && crashReport != null) {
+        CrashRecoveryDialog(report = crashReport, engine = app.backupEngine, onDismiss = { showCrashDialog = false })
+    }
+    // The report of a restore that restarted the app, shown once.
+    var showRestoreReport by remember {
+        mutableStateOf(crashContext.getSharedPreferences("backup_state", android.content.Context.MODE_PRIVATE).contains("last_report"))
+    }
+    if (showRestoreReport && !showCrashDialog) RestoreReportDialog(onDismiss = { showRestoreReport = false })
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(8000)
+        CrashGuard.markHealthy(crashContext)
     }
 
     NavHost(
@@ -509,7 +666,10 @@ fun MuCephiAppNavigation(
             MainPagerContainer(
                 repository = app.repository,
                 p2pEngine = app.p2pSyncEngine,
-                initialWebUrl = initialWebUrl,
+                incomingOasisRequest = oasisRequest,
+                onIncomingOasisConsumed = onOasisRequestConsumed,
+                incomingNoteId = initialSharedNoteId,
+                onIncomingNoteConsumed = onSharedNoteConsumed,
                 currentPreset = currentPreset,
                 currentWallpaperUri = currentWallpaperUri,
                 currentBlurRadius = currentBlurRadius,
@@ -520,12 +680,8 @@ fun MuCephiAppNavigation(
                 fontScale = fontScale,
                 isGridView = isGridView,
                 isGlassifyEnabled = isGlassifyEnabled,
-                onNoteSelected = { noteId ->
-                    navController.navigate("note_detail/$noteId")
-                },
-                onCreateNewNote = {
-                    navController.navigate("note_detail/new")
-                },
+                onNoteSelected = {},
+                onCreateNewNote = {},
                 onOpenBackupDialog = {
                     showBackupDialog = true
                 },
@@ -543,23 +699,42 @@ fun MuCephiAppNavigation(
                 onExternalRequestConsumed = { globalHavenRequest = null }
             )
         }
-
-        composable("note_detail/{noteId}") { backStackEntry ->
-            val noteIdArg = backStackEntry.arguments?.getString("noteId")
-            val targetId = if (noteIdArg == "new") null else noteIdArg
-
-            NoteDetailScreen(
-                noteId = targetId,
-                repository = app.repository,
-                p2pEngine = app.p2pSyncEngine,
-                onBack = {
-                    navController.popBackStack()
-                },
-                onNavigateToHaven = { request ->
-                    globalHavenRequest = request
-                    navController.popBackStack()
-                }
-            )
-        }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MuCephiAppNavigationPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = remember { (context.applicationContext as? MuCepheiApplication) ?: MuCepheiApplication() }
+    MuCephiAppNavigation(
+        app = app,
+        initialSharedNoteId = null,
+        oasisRequest = null,
+        onOasisRequestConsumed = {},
+        havenShare = null,
+        onHavenShareConsumed = {},
+        onSharedNoteConsumed = {},
+        currentPreset = ThemePreset.DEFAULT,
+        currentWallpaperUri = null,
+        currentBlurRadius = 10f,
+        currentWallpaperAlpha = 0.72f,
+        currentVectorOpacity = 0.05f,
+        isHideVectors = false,
+        isAutoNightMode = false,
+        fontScale = 1.0f,
+        isGridView = false,
+        isGlassifyEnabled = true,
+        onCustomThemeExtracted = {},
+        onPresetSelected = {},
+        onWallpaperChanged = { _, _ -> },
+        onWallpaperAlphaChanged = {},
+        onVectorOpacityChanged = {},
+        onHideVectorsToggled = {},
+        onAutoNightModeToggled = {},
+        onFontScaleChanged = {},
+        onGridViewToggled = {},
+        onGlassifyToggled = {}
+    )
+}
+

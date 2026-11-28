@@ -1,5 +1,6 @@
 package com.mucephei.app.ui.screens
 
+import com.mucephei.app.ui.components.GlassPanel
 import android.net.Uri
 import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,11 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -121,71 +122,53 @@ fun EncryptedBackupDialog(
     }
 
     if (showRestorePrompt) {
-        AlertDialog(
-            onDismissRequest = { showRestorePrompt = false },
-            title = { Text("Choose What to Restore", style = HandwritingTypography.titleLarge) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Select what you would like to restore from the backup archive:",
-                        style = HandwritingTypography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            restoreMode = RestoreMode.ALL
-                            showRestorePrompt = false
-                            restoreFilePicker.launch("*/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Full Restore (Notes, Settings & Wallpaper)")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            restoreMode = RestoreMode.SETTINGS_ONLY
-                            showRestorePrompt = false
-                            restoreFilePicker.launch("*/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Settings Only")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            restoreMode = RestoreMode.WALLPAPER_ONLY
-                            showRestorePrompt = false
-                            restoreFilePicker.launch("*/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Wallpaper Only")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRestorePrompt = false }) {
-                    Text("Cancel")
-                }
+        com.mucephei.app.ui.components.GlassDialog(
+            title = "What to restore",
+            subtitle = "From the backup archive",
+            icon = Icons.Rounded.Backup,
+            onDismiss = { showRestorePrompt = false },
+            footer = {
+                com.mucephei.app.ui.components.GlassButton(
+                    text = "Cancel",
+                    onClick = { showRestorePrompt = false },
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+        ) {
+            com.mucephei.app.ui.components.GlassButton(
+                text = "Full restore (notes, settings, wallpaper)",
+                filled = true,
+                onClick = {
+                    restoreMode = RestoreMode.ALL
+                    showRestorePrompt = false
+                    restoreFilePicker.launch("*/*")
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            com.mucephei.app.ui.components.GlassButton(
+                text = "Settings only",
+                onClick = {
+                    restoreMode = RestoreMode.SETTINGS_ONLY
+                    showRestorePrompt = false
+                    restoreFilePicker.launch("*/*")
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            com.mucephei.app.ui.components.GlassButton(
+                text = "Wallpaper only",
+                onClick = {
+                    restoreMode = RestoreMode.WALLPAPER_ONLY
+                    showRestorePrompt = false
+                    restoreFilePicker.launch("*/*")
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .sketchyBorder(
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f),
-                    strokeWidth = 1.dp,
-                    cornerRadius = 18.dp
-                ),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp)
-        ) {
+        com.mucephei.app.util.HideStatusBarInDialog()
+        GlassPanel(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -199,7 +182,7 @@ fun EncryptedBackupDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (encryptEnabled) Icons.Default.Lock else Icons.Default.Backup,
+                            imageVector = if (encryptEnabled) Icons.Rounded.Lock else Icons.Rounded.Backup,
                             contentDescription = "Backup Mode",
                             tint = MaterialTheme.colorScheme.primary
                         )
@@ -212,7 +195,7 @@ fun EncryptedBackupDialog(
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
@@ -302,7 +285,7 @@ fun EncryptedBackupDialog(
                             contentColor = primaryBtnContent
                         )
                     ) {
-                        Icon(imageVector = Icons.Default.Upload, contentDescription = "Export", tint = primaryBtnContent)
+                        Icon(imageVector = Icons.Rounded.Upload, contentDescription = "Export", tint = primaryBtnContent)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Export", style = HandwritingTypography.titleMedium, color = primaryBtnContent, maxLines = 1)
                     }
@@ -323,7 +306,7 @@ fun EncryptedBackupDialog(
                             contentColor = secondaryBtnContent
                         )
                     ) {
-                        Icon(imageVector = Icons.Default.Download, contentDescription = "Restore", tint = secondaryBtnContent)
+                        Icon(imageVector = Icons.Rounded.Download, contentDescription = "Restore", tint = secondaryBtnContent)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Restore", style = HandwritingTypography.titleMedium, color = secondaryBtnContent, maxLines = 1)
                     }
@@ -348,3 +331,27 @@ private fun Color.luminance(): Float {
     val b = blue
     return 0.2126f * r + 0.7152f * g + 0.0722f * b
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun EncryptedBackupDialogPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember {
+        androidx.room.Room.inMemoryDatabaseBuilder(context, com.mucephei.app.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+    val backupEngine = remember { EncryptedBackupEngine(context, db.noteDao(), context.cacheDir) }
+    com.mucephei.app.theme.GlassMaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(),
+        typography = androidx.compose.material3.Typography(),
+        glassify = true
+    ) {
+        EncryptedBackupDialog(
+            backupEngine = backupEngine,
+            onDismiss = {}
+        )
+    }
+}
+
+

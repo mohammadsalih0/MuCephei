@@ -157,7 +157,7 @@ class LlamaCppEngine(private val context: Context) : LLMEngine {
 }
 
 enum class EngineType {
-    MEDIAPIPE, EXECUTORCH, GGUF, WHISPER, UNKNOWN
+    MEDIAPIPE, EXECUTORCH, GGUF, UNKNOWN
 }
 
 class LlamaModule(
@@ -195,7 +195,8 @@ class DynamicModelManager(private val context: Context) {
     fun detectEngineType(file: File): EngineType {
         val name = file.name.lowercase()
         return when {
-            name.contains("whisper") || (file.extension.lowercase() == "bin" && (name.startsWith("ggml-") || name.contains("base") || name.contains("tiny") || name.contains("small") || name.contains("medium") || name.contains("large"))) -> EngineType.WHISPER
+            // Whisper models are no longer supported; do not hand them to another engine by mistake.
+            name.contains("whisper") || (file.extension.lowercase() == "bin" && name.startsWith("ggml-")) -> EngineType.UNKNOWN
             file.extension.lowercase() in setOf("bin", "task", "litertlm") -> EngineType.MEDIAPIPE
             file.extension.lowercase() == "pte" -> EngineType.EXECUTORCH
             file.extension.lowercase() == "gguf" -> EngineType.GGUF
@@ -211,7 +212,6 @@ class DynamicModelManager(private val context: Context) {
             EngineType.MEDIAPIPE -> MediaPipeEngine(context)
             EngineType.EXECUTORCH -> ExecuTorchEngine(context)
             EngineType.GGUF -> LlamaCppEngine(context)
-            EngineType.WHISPER -> WhisperCppEngine(context)
             EngineType.UNKNOWN -> throw IllegalArgumentException("Error: Unsupported model format ${modelFile.name}")
         }
         newEngine.loadModel(modelFile)

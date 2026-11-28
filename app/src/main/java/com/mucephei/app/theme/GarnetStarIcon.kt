@@ -93,3 +93,10 @@ fun GarnetStarIcon(
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GarnetStarIconPreview() {
+    GarnetStarIcon()
+}
+

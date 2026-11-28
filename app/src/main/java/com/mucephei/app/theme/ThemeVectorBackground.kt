@@ -1,256 +1,236 @@
 package com.mucephei.app.theme
 
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import com.mucephei.app.data.model.ThemePreset
+import java.util.Random
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 
 /**
- * ThemeVectorBackground:
- * Renders serene vector artwork tailored to each theme preset.
- * - Removed entirely for Light Glass and Dark Glass.
- * - Multiplied quantity by 3 with larger, noticeable rendering for other themes.
+ * The foreground scenery of each theme: the sun of Blazing Noon, the stars and Milky Way of
+ * Starry Night, and the layered dune / mountain silhouettes that every theme sits on.
+ *
+ * It draws on top of the sky gradient ([GlassBackdrop]) and underneath the app. Everything is
+ * built once per size and replayed from a cached display list, so it costs nothing while
+ * scrolling and nothing animates.
+ *
+ * [vectorOpacity] and [accentColor] are kept for source compatibility with older callers; the
+ * scenery always renders at full strength. Hide it with [visible] = false (Settings > Scenery).
  */
 @Composable
 fun ThemeVectorBackground(
     preset: ThemePreset,
-    accentColor: Color,
-    vectorOpacity: Float = 0.08f,
+    accentColor: Color = Color.Unspecified,
+    vectorOpacity: Float = 1f,
     visible: Boolean = true,
+    /** Moves the scenery (see SceneryMotion). Off by default; while off, none of the animation code or data exists. */
+    animate: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    if (!visible) return
-
-    // Remove vectors from Light Glass and Dark Glass themes completely
-    if (preset == ThemePreset.LIGHT_GLASS || preset == ThemePreset.DARK_GLASS) return
-
-    val infiniteTransition = rememberInfiniteTransition(label = "StarShineTransition")
-
-    val starColor1 by infiniteTransition.animateColor(
-        initialValue = Color(0xFF2196F3),
-        targetValue = Color(0xFFFFFFFF),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "StarColor1"
+    if (!visible || preset == ThemePreset.CUSTOM_IMAGE) return
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            // own render layer: redraws elsewhere (animated layer, scrolling content) never re-record this scene
+            .graphicsLayer()
+            .drawWithCache {
+                val scene = buildScene(preset, animate)
+                onDrawBehind { scene(this) }
+            }
     )
+    if (animate) ThemeSceneryMotion(preset)
+}
 
-    val starColor2 by infiniteTransition.animateColor(
-        initialValue = Color(0xFFFFFFFF),
-        targetValue = Color(0xFF3B82F6),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "StarColor2"
-    )
+/** Stars for the older themes, packed as x, y, radius, alpha per star. */
+internal fun CacheDrawScope.makeStarsLite(w: Float, h: Float, dp: Float, seed: Long, count: Int, maxY: Float): FloatArray {
+    val rnd = Random(seed)
+    val out = FloatArray(count * 4)
+    for (i in 0 until count) {
+        out[i * 4] = rnd.nextFloat() * w
+        out[i * 4 + 1] = rnd.nextFloat().pow(1.3f) * h * maxY
+        out[i * 4 + 2] = (0.5f + rnd.nextFloat()) * dp
+        out[i * 4 + 3] = 0.30f + rnd.nextFloat() * 0.60f
+    }
+    return out
+}
 
-    val starColor3 by infiniteTransition.animateColor(
-        initialValue = Color(0xFF60A5FA),
-        targetValue = Color(0xFFFFFFFF),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "StarColor3"
-    )
+internal fun ridgePath(
+    w: Float,
+    h: Float,
+    baseY: Float,
+    amp: Float,
+    cycles: Float,
+    phase: Float,
+    jagged: Boolean,
+    seed: Long = 1L
+): Path {
+    val path = Path()
+    path.moveTo(0f, h)
+    val steps = if (jagged) 30 else 64
+    val rnd = Random(seed)
+    for (i in 0..steps) {
+        val t = i / steps.toFloat()
+        val a = phase + cycles * 2f * PI.toFloat() * t
+        val smooth = 0.55f * sin(a) + 0.28f * sin(2.3f * a + 1f) + 0.6f
+        val y = if (jagged) {
+            baseY - amp * (0.35f * smooth + 0.65f * rnd.nextFloat())
+        } else {
+            baseY - amp * smooth
+        }
+        path.lineTo(w * t, y)
+    }
+    path.lineTo(w, h)
+    path.close()
+    return path
+}
 
-    val starGlowScale by infiniteTransition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "StarGlowScale"
-    )
+private fun CacheDrawScope.buildScene(preset: ThemePreset, animated: Boolean): DrawScope.() -> Unit {
+    val w = size.width
+    val h = size.height
+    val dp1 = density
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val width = size.width
-        val height = size.height
+    return when (preset) {
+        ThemePreset.DESERT_DAWN -> {
+            val farthest = ridgePath(w, h, h * 0.78f, h * 0.035f, 2.0f, 1.3f, false)
+            val far = ridgePath(w, h, h * 0.835f, h * 0.050f, 0.9f, 0.6f, false)
+            val mid = ridgePath(w, h, h * 0.89f, h * 0.045f, 1.2f, 2.0f, false)
+            val near = ridgePath(w, h, h * 0.94f, h * 0.038f, 0.8f, 4.1f, false)
+            val stars = makeStarsLite(w, h, dp1, 52L, 40, 0.40f)
+            val draw: DrawScope.() -> Unit = {
+                if (!animated) for (i in stars.indices step 4) drawCircle(Color(0xFFFFE6D0).copy(alpha = stars[i + 3]), stars[i + 2], Offset(stars[i], stars[i + 1]))
+                drawPath(farthest, Color(0xFF8A4A5E).copy(alpha = 0.55f))
+                drawPath(far, Color(0xFF7E3F2F))
+                drawPath(mid, Color(0xFF3B2142))
+                drawPath(near, Color(0xFF14152B))
+            }
+            draw
+        }
 
-        val strokeColor = accentColor.copy(alpha = (vectorOpacity * 1.8f).coerceIn(0.02f, 0.30f))
-        val fillColor = accentColor.copy(alpha = (vectorOpacity * 1.3f).coerceIn(0.02f, 0.20f))
+        ThemePreset.TWILIGHT_GRADIENT -> {
+            val horizon = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFB04D).copy(alpha = 0.60f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.90f),
+                radius = w * 0.75f
+            )
+            val farthest = ridgePath(w, h, h * 0.77f, h * 0.045f, 2.1f, 0.4f, true, 3L)
+            val far = ridgePath(w, h, h * 0.82f, h * 0.075f, 1.3f, 0.9f, true, 5L)
+            val mid = ridgePath(w, h, h * 0.875f, h * 0.058f, 1.0f, 2.6f, true, 17L)
+            val near = ridgePath(w, h, h * 0.94f, h * 0.042f, 0.9f, 4.4f, false)
+            val stars = makeStarsLite(w, h, dp1, 58L, 44, 0.42f)
+            val draw: DrawScope.() -> Unit = {
+                drawRect(horizon)
+                if (!animated) for (i in stars.indices step 4) drawCircle(Color.White.copy(alpha = stars[i + 3]), stars[i + 2], Offset(stars[i], stars[i + 1]))
+                drawPath(farthest, Color(0xFF7A3A9A).copy(alpha = 0.55f))
+                drawPath(far, Color(0xFF5B2A8F).copy(alpha = 0.95f))
+                drawPath(mid, Color(0xFF2E1560))
+                drawPath(near, Color(0xFF150A33))
+            }
+            draw
+        }
 
-        when (preset) {
-            ThemePreset.SHINING_STARS_GLASS -> {
-                // Tripled quantity of shining stars, larger and very noticeable
-                val starPositions = listOf(
-                    Triple(0.10f, 0.06f, 0), Triple(0.25f, 0.12f, 1), Triple(0.40f, 0.05f, 2),
-                    Triple(0.60f, 0.10f, 0), Triple(0.78f, 0.06f, 1), Triple(0.90f, 0.15f, 2),
-                    Triple(0.06f, 0.22f, 1), Triple(0.20f, 0.28f, 2), Triple(0.35f, 0.18f, 0),
-                    Triple(0.52f, 0.24f, 1), Triple(0.70f, 0.20f, 2), Triple(0.85f, 0.26f, 0),
-                    Triple(0.12f, 0.38f, 2), Triple(0.28f, 0.42f, 0), Triple(0.45f, 0.34f, 1),
-                    Triple(0.58f, 0.40f, 2), Triple(0.75f, 0.36f, 0), Triple(0.92f, 0.46f, 1),
-                    Triple(0.04f, 0.54f, 0), Triple(0.22f, 0.52f, 1), Triple(0.38f, 0.60f, 2),
-                    Triple(0.55f, 0.50f, 0), Triple(0.72f, 0.56f, 1), Triple(0.88f, 0.62f, 2),
-                    Triple(0.08f, 0.72f, 1), Triple(0.30f, 0.68f, 2), Triple(0.48f, 0.76f, 0),
-                    Triple(0.65f, 0.70f, 1), Triple(0.82f, 0.78f, 2), Triple(0.95f, 0.85f, 0),
-                    Triple(0.15f, 0.88f, 2), Triple(0.35f, 0.84f, 0), Triple(0.58f, 0.90f, 1),
-                    // Extra 2x cluster for 3x overall quantity multiplier
-                    Triple(0.18f, 0.18f, 1), Triple(0.52f, 0.15f, 2), Triple(0.82f, 0.12f, 0),
-                    Triple(0.15f, 0.50f, 2), Triple(0.48f, 0.48f, 0), Triple(0.82f, 0.54f, 1),
-                    Triple(0.12f, 0.82f, 0), Triple(0.42f, 0.82f, 1), Triple(0.78f, 0.88f, 2)
-                )
+        ThemePreset.STARRY_NIGHT -> {
+            val rnd = Random(2026L)
 
-                starPositions.forEach { (relX, relY, phase) ->
-                    val center = Offset(width * relX, height * relY)
-                    val starColor = when (phase) {
-                        0 -> starColor1
-                        1 -> starColor2
-                        else -> starColor3
-                    }
-                    val baseRadius = if (phase == 0) 4.5f else if (phase == 1) 3.5f else 5.5f
-
-                    drawCircle(
-                        color = starColor.copy(alpha = (vectorOpacity * 3f).coerceIn(0.15f, 0.7f)),
-                        radius = baseRadius * 3f * starGlowScale,
-                        center = center
-                    )
-                    drawCircle(color = starColor, radius = baseRadius, center = center)
-
-                    if (phase == 2) {
-                        val flareLength = baseRadius * 4f * starGlowScale
-                        val flareColor = starColor.copy(alpha = 0.9f)
-                        drawLine(color = flareColor, start = Offset(center.x - flareLength, center.y), end = Offset(center.x + flareLength, center.y), strokeWidth = 1.5f)
-                        drawLine(color = flareColor, start = Offset(center.x, center.y - flareLength), end = Offset(center.x, center.y + flareLength), strokeWidth = 1.5f)
-                    }
-                }
+            // Scattered stars, thinning out toward the horizon.
+            val starCount = 230
+            val sx = FloatArray(starCount)
+            val sy = FloatArray(starCount)
+            val sr = FloatArray(starCount)
+            val sa = FloatArray(starCount)
+            for (i in 0 until starCount) {
+                sx[i] = rnd.nextFloat() * w
+                sy[i] = rnd.nextFloat().pow(1.4f) * h * 0.78f
+                sr[i] = (0.5f + rnd.nextFloat() * 1.1f) * dp1
+                sa[i] = 0.35f + rnd.nextFloat() * 0.65f
             }
 
-            ThemePreset.SUNSET_WARMTH -> {
-                // Sunset Warmth: 3x botanical flowers & blossoms, noticeably larger
-                val centers = listOf(
-                    Offset(width * 0.82f, height * 0.12f),
-                    Offset(width * 0.18f, height * 0.85f),
-                    Offset(width * 0.50f, height * 0.45f),
-                    Offset(width * 0.25f, height * 0.22f),
-                    Offset(width * 0.78f, height * 0.68f),
-                    Offset(width * 0.42f, height * 0.88f)
-                )
-                centers.forEach { center ->
-                    for (i in 0..5) {
-                        val angle = Math.toRadians(i * 60.0)
-                        val petalX = (center.x + Math.cos(angle) * 35f).toFloat()
-                        val petalY = (center.y + Math.sin(angle) * 35f).toFloat()
-                        drawCircle(color = fillColor, radius = 22f, center = Offset(petalX, petalY))
-                        drawCircle(color = strokeColor, radius = 22f, center = Offset(petalX, petalY), style = Stroke(width = 1.5f))
-                    }
-                    drawCircle(color = strokeColor, radius = 14f, center = center)
-                }
+            // Fainter dust along a diagonal band: the Milky Way.
+            val dustCount = 170
+            val dx = FloatArray(dustCount)
+            val dy = FloatArray(dustCount)
+            val da = FloatArray(dustCount)
+            for (i in 0 until dustCount) {
+                val t = rnd.nextFloat()
+                val spread = (rnd.nextFloat() + rnd.nextFloat() + rnd.nextFloat() - 1.5f) * h * 0.09f
+                dx[i] = w * (0.95f - 0.90f * t) + spread * 0.4f
+                dy[i] = h * (0.05f + 0.45f * t) + spread * 0.9f
+                da[i] = 0.18f + rnd.nextFloat() * 0.40f
+            }
+            val bandGlow = Array(6) { i ->
+                val t = i / 5f
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFFB8C8FF).copy(alpha = 0.16f), Color.Transparent),
+                    center = Offset(w * (0.95f - 0.90f * t), h * (0.05f + 0.45f * t)),
+                    radius = h * 0.20f
+                ) to Offset(w * (0.95f - 0.90f * t), h * (0.05f + 0.45f * t))
+            }
+            val sparkles = Array(10) {
+                Offset(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.55f)
             }
 
-            ThemePreset.LAVENDER_DREAM -> {
-                // Lavender Dream: Moons, clouds, and 3x lavender clusters (larger & noticeable)
-                val moonCenters = listOf(Offset(width * 0.85f, height * 0.12f), Offset(width * 0.2f, height * 0.45f), Offset(width * 0.7f, height * 0.82f))
-                moonCenters.forEach { mc ->
-                    drawCircle(color = fillColor, radius = 55f, center = mc)
-                    drawCircle(color = strokeColor, radius = 55f, center = mc, style = Stroke(width = 1.5f))
-                }
-                val stemStarts = listOf(width * 0.10f, width * 0.45f, width * 0.80f)
-                stemStarts.forEach { sx ->
-                    val stemPath = Path().apply {
-                        moveTo(sx, height)
-                        cubicTo(sx + 40f, height * 0.75f, sx - 20f, height * 0.55f, sx + 20f, height * 0.35f)
-                    }
-                    drawPath(path = stemPath, color = strokeColor, style = Stroke(width = 2f))
-                }
-            }
+            val farthest = ridgePath(w, h, h * 0.79f, h * 0.035f, 2.2f, 2.4f, true, 29L)
+            val far = ridgePath(w, h, h * 0.85f, h * 0.050f, 1.4f, 1.1f, true, 31L)
+            val near = ridgePath(w, h, h * 0.93f, h * 0.040f, 0.9f, 3.3f, false)
+            val horizon = Brush.radialGradient(
+                colors = listOf(Color(0xFF2A4FA8).copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.86f),
+                radius = w * 0.9f
+            )
 
-            ThemePreset.FOREST_MIST -> {
-                // Forest Mist: 3x pine trees and prominent mist curves
-                val treeXs = listOf(width * 0.82f, width * 0.50f, width * 0.18f)
-                treeXs.forEach { tx ->
-                    val treePath = Path().apply {
-                        moveTo(tx + 40f, height * 0.50f)
-                        lineTo(tx, height * 0.80f)
-                        lineTo(tx + 20f, height * 0.80f)
-                        lineTo(tx - 30f, height)
-                        lineTo(tx + 110f, height)
-                        close()
-                    }
-                    drawPath(path = treePath, color = fillColor)
-                    drawPath(path = treePath, color = strokeColor, style = Stroke(width = 1.8f))
+            val draw: DrawScope.() -> Unit = {
+                bandGlow.forEach { (brush, center) -> drawCircle(brush = brush, radius = h * 0.20f, center = center) }
+                drawRect(horizon)
+                for (i in 0 until dustCount) {
+                    drawCircle(Color(0xFFDCE4FF).copy(alpha = da[i]), radius = 0.7f * dp1, center = Offset(dx[i], dy[i]))
                 }
-                val mistYs = listOf(height * 0.35f, height * 0.58f, height * 0.75f)
-                mistYs.forEach { my ->
-                    val mistPath = Path().apply {
-                        moveTo(0f, my)
-                        cubicTo(width * 0.3f, my - 30f, width * 0.7f, my + 30f, width, my)
-                    }
-                    drawPath(path = mistPath, color = strokeColor, style = Stroke(width = 2f))
+                if (!animated) for (i in 0 until starCount) {
+                    drawCircle(Color.White.copy(alpha = sa[i]), radius = sr[i], center = Offset(sx[i], sy[i]))
                 }
+                if (!animated) sparkles.forEach { p ->
+                    val arm = 5f * dp1
+                    drawLine(Color.White.copy(alpha = 0.75f), Offset(p.x - arm, p.y), Offset(p.x + arm, p.y), 1f * dp1, StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = 0.75f), Offset(p.x, p.y - arm), Offset(p.x, p.y + arm), 1f * dp1, StrokeCap.Round)
+                    drawCircle(Color.White, radius = 1.6f * dp1, center = p)
+                }
+                drawPath(farthest, Color(0xFF111A36).copy(alpha = 0.80f))
+                drawPath(far, Color(0xFF0B1226))
+                drawPath(near, Color(0xFF04060D))
             }
+            draw
+        }
 
-            ThemePreset.OCEAN_BREEZE -> {
-                // Ocean Breeze: 3x wave ripple density and prominence
-                var y = height * 0.40f
-                var step = 0
-                while (y < height) {
-                    val offsetPhase = if (step % 2 == 0) 35f else -35f
-                    val wavePath = Path().apply {
-                        moveTo(0f, y)
-                        cubicTo(width * 0.25f, y - offsetPhase, width * 0.75f, y + offsetPhase, width, y)
-                        lineTo(width, height)
-                        lineTo(0f, height)
-                        close()
-                    }
-                    drawPath(path = wavePath, color = fillColor)
-                    drawPath(path = wavePath, color = strokeColor, style = Stroke(width = 1.8f))
-                    y += 35f
-                    step++
-                }
-            }
+        ThemePreset.CUSTOM_IMAGE -> {
+            val none: DrawScope.() -> Unit = {}
+            none
+        }
 
-            ThemePreset.DEFAULT_DARK, ThemePreset.AMOLED_BLACK -> {
-                // Midnight / AMOLED Black: 3x constellation dots and lines
-                val dots = listOf(
-                    Offset(width * 0.15f, height * 0.10f),
-                    Offset(width * 0.35f, height * 0.18f),
-                    Offset(width * 0.75f, height * 0.12f),
-                    Offset(width * 0.88f, height * 0.42f),
-                    Offset(width * 0.22f, height * 0.68f),
-                    Offset(width * 0.50f, height * 0.32f),
-                    Offset(width * 0.68f, height * 0.78f),
-                    Offset(width * 0.30f, height * 0.85f),
-                    Offset(width * 0.85f, height * 0.90f)
-                )
-                dots.forEach { pt ->
-                    drawCircle(color = strokeColor, radius = 5.5f, center = pt)
-                }
-                for (i in 0 until dots.size - 1) {
-                    drawLine(color = strokeColor.copy(alpha = 0.6f), start = dots[i], end = dots[i + 1], strokeWidth = 1.5f)
-                }
-            }
-
-            else -> {
-                // DEFAULT_LIGHT: 3x cherry blossom petals, larger
-                val blossomCenters = listOf(
-                    Offset(width * 0.15f, height * 0.20f),
-                    Offset(width * 0.82f, height * 0.70f),
-                    Offset(width * 0.50f, height * 0.50f),
-                    Offset(width * 0.80f, height * 0.22f),
-                    Offset(width * 0.20f, height * 0.78f)
-                )
-                blossomCenters.forEach { bc ->
-                    drawCircle(color = fillColor, radius = 24f, center = bc)
-                    drawCircle(color = strokeColor, radius = 24f, center = bc, style = Stroke(width = 1.5f))
-                }
-            }
+        else -> {
+            val none: DrawScope.() -> Unit = {}
+            val day = DayThemes.of(preset)
+            if (day != null) day.scene(this, animated) else none
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ThemeVectorBackgroundPreview() {
+    ThemeVectorBackground(preset = ThemePreset.DESERT_DAWN)
+}
+

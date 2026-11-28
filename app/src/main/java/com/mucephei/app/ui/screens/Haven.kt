@@ -1,6 +1,25 @@
 @file:Suppress("DEPRECATION")
 package com.mucephei.app.ui.screens
 
+import androidx.compose.material.icons.rounded.Send
+import com.mucephei.app.ui.components.ThemedActionButton
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Psychology
+import com.mucephei.app.ui.components.glassAccent
+import com.mucephei.app.ui.components.GlassChip
+import com.mucephei.app.ui.components.GlassChoiceTile
+import com.mucephei.app.ui.components.GlassButton
+import com.mucephei.app.ui.components.GlassSection
+import com.mucephei.app.ui.components.GlassCollapsible
+import com.mucephei.app.ui.components.GlassSwitchRow
+import com.mucephei.app.ui.components.GlassSegmented
+import com.mucephei.app.ui.components.GlassDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,11 +41,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +57,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
+import com.mucephei.app.util.jBool
+import com.mucephei.app.util.jLong
+import com.mucephei.app.util.jStrings
+import com.mucephei.app.util.jString
 import com.google.gson.reflect.TypeToken
 import com.mucephei.app.ai.LocalModelInfo
 import com.mucephei.app.ai.ModelManager
@@ -46,7 +71,13 @@ import com.mucephei.app.data.model.Note
 import com.mucephei.app.data.repository.NoteRepository
 import com.mucephei.app.theme.HandwritingTypography
 import com.mucephei.app.ui.components.MarkdownText
+import com.mucephei.app.ai.websearch.WebSearchOptions
+import com.mucephei.app.ai.websearch.WebSearchOutcome
+import com.mucephei.app.ai.websearch.WebSearchService
+import com.mucephei.app.ai.websearch.WebSearchSettings
+import com.mucephei.app.ui.components.WebSearchToggle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,13 +86,31 @@ import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 
+/** The one Haven conversation, shared by every Haven view (main page and the floating panel). */
+object HavenChatHolder {
+    var initialized = false
+    var messages by androidx.compose.runtime.mutableStateOf<List<ChatMessage>>(emptyList())
+}
+
 data class ChatMessage(
-    val id: String = UUID.randomUUID().toString(),
-    val isUser: Boolean,
-    val text: String,
-    val suggestions: List<String> = emptyList(),
-    val timestamp: Long = System.currentTimeMillis()
+    @field:com.google.gson.annotations.SerializedName("id") val id: String = UUID.randomUUID().toString(),
+    @field:com.google.gson.annotations.SerializedName("isUser") val isUser: Boolean,
+    @field:com.google.gson.annotations.SerializedName("text") val text: String,
+    @field:com.google.gson.annotations.SerializedName("suggestions") val suggestions: List<String> = emptyList(),
+    @field:com.google.gson.annotations.SerializedName("timestamp") val timestamp: Long = System.currentTimeMillis()
 )
+
+/** Reads a saved chat under the real field names or the single letters older release builds wrote (a..e). */
+fun parseChatMessages(json: String?): List<ChatMessage>? = com.mucephei.app.util.parseJsonList(json) { o ->
+    val text = o.jString("text", "c") ?: return@parseJsonList null
+    ChatMessage(
+        id = o.jString("id", "a") ?: UUID.randomUUID().toString(),
+        isUser = o.jBool("isUser", "b") ?: false,
+        text = text,
+        suggestions = o.jStrings("suggestions", "d") ?: emptyList(),
+        timestamp = o.jLong("timestamp", "e") ?: 0L
+    )
+}
 
 /**
  * Structured request models for accepting tasks, inputs, and prompts from other composables.
@@ -119,6 +168,33 @@ sealed interface HavenRequest {
         override val promptText: String
             get() = "Task: $actionName\n\nContent:\n$payload"
     }
+
+    /**
+     * An existing conversation (e.g. from "Ask AI about this page") handed over so the user can carry
+     * on with it in Haven. It is loaded into the chat as-is; nothing is sent to the model until the
+     * user writes the next message. [turns] are (question, answer) pairs.
+     */
+    data class ImportConversation(
+        val title: String,
+        val turns: List<Pair<String, String>>
+    ) : HavenRequest {
+        override val displayTitle: String get() = title
+        override val promptText: String get() = ""
+
+        fun toChatMessages(): List<ChatMessage> = buildList {
+            add(
+                ChatMessage(
+                    isUser = false,
+                    text = "Continuing your Ask AI conversation" +
+                        (if (title.isNotBlank()) " about \u201C$title\u201D" else "") + ". Ask me anything else."
+                )
+            )
+            turns.forEach { (question, answer) ->
+                add(ChatMessage(isUser = true, text = question))
+                add(ChatMessage(isUser = false, text = answer))
+            }
+        }
+    }
 }
 
 data class TweakOption(
@@ -141,7 +217,9 @@ fun Haven(
     incomingRequest: HavenRequest? = null,
     incomingPrompt: String? = null,
     onPromptConsumed: () -> Unit = {},
-    onSearchWithOasis: (String) -> Unit = {}
+    onSearchWithOasis: (String) -> Unit = {},
+    introSetup: com.mucephei.app.ui.intro.AiSetup? = null,
+    onIntroSetupConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -170,17 +248,17 @@ fun Haven(
 
     val wordCountTweaks = remember {
         listOf(
-            TweakOption("Answer in 50 words or less.", "50 Words", "50 words"),
-            TweakOption("Answer in 100 words or less.", "100 Words", "100 words"),
-            TweakOption("Answer in 200 words or less.", "200 Words", "200 words")
+            TweakOption(com.mucephei.app.ai.HavenStyle.LENGTH_CONCISE, "Concise", "concise"),
+            TweakOption(com.mucephei.app.ai.HavenStyle.LENGTH_BALANCED, "Balanced", "moderate detail"),
+            TweakOption(com.mucephei.app.ai.HavenStyle.LENGTH_COMPREHENSIVE, "Comprehensive", "comprehensive")
         )
     }
 
     val toneTweaks = remember {
         listOf(
-            TweakOption("Use a rigorous scientific, objective, and empirical tone.", "Scientific", "scientific"),
-            TweakOption("Use an empathetic, warm, and emotional tone.", "Emotional", "emotional"),
-            TweakOption("Use a deep, thoughtful, and reflectional tone.", "Reflectional", "reflectional")
+            TweakOption(com.mucephei.app.ai.HavenStyle.TONE_SCIENTIFIC, "Scientific", "scientific"),
+            TweakOption(com.mucephei.app.ai.HavenStyle.TONE_EMOTIONAL, "Emotional", "emotional"),
+            TweakOption(com.mucephei.app.ai.HavenStyle.TONE_REFLECTIONAL, "Reflectional", "reflectional")
         )
     }
 
@@ -326,16 +404,17 @@ fun Haven(
             .apply()
     }
 
-    var messages by remember {
+    // The conversation lives in HavenChatHolder, so the floating Haven panel in Oasis and this page
+    // always show (and extend) the same chat.
+    remember {
         val json = prefs.getString("chat_messages_json", null)
-        val type = object : TypeToken<List<ChatMessage>>() {}.type
-        mutableStateOf(
+        val initial = (
             if (json != null) {
                 try {
-                    gson.fromJson<List<ChatMessage>>(json, type) ?: listOf(
+                    parseChatMessages(json) ?: listOf(
                         ChatMessage(
                             isUser = false,
-                            text = "Welcome to AI Haven. Converse with your local model or configure settings via the top-right button."
+                            text = "Welcome to AI Haven. Converse with your AI model or configure it via the top-right settings button."
                         )
                     )
                 } catch (e: Exception) {
@@ -343,7 +422,7 @@ fun Haven(
                     listOf(
                         ChatMessage(
                             isUser = false,
-                            text = "Welcome to AI Haven. Converse with your local model or configure settings via the top-right button."
+                            text = "Welcome to AI Haven. Converse with your AI model or configure it via the top-right settings button."
                         )
                     )
                 }
@@ -351,21 +430,31 @@ fun Haven(
                 listOf(
                     ChatMessage(
                         isUser = false,
-                        text = "Welcome to AI Haven. Converse with your local model or configure settings via the top-right button."
+                        text = "Welcome to AI Haven. Converse with your AI model or configure it via the top-right settings button."
                     )
                 )
             }
         )
+        if (!HavenChatHolder.initialized) {
+            HavenChatHolder.messages = initial
+            HavenChatHolder.initialized = true
+        }
     }
+    var messages by HavenChatHolder::messages
 
+    // Saved a moment after the chat stops changing. Streaming adds a token many times a second, and
+    // writing the whole conversation for each one made long chats stutter.
     LaunchedEffect(messages) {
-        prefs.edit().putString("chat_messages_json", gson.toJson(messages)).apply()
+        kotlinx.coroutines.delay(700)
+        val json = withContext(Dispatchers.Default) { gson.toJson(messages) }
+        prefs.edit().putString("chat_messages_json", json).apply()
     }
 
     var inputPrompt by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     var isGeneratingSuggestions by remember { mutableStateOf(false) }
     var currentGenerationJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var suggestionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var activeAiMessageIndex by remember { mutableStateOf<Int?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var messageToExport by remember { mutableStateOf<String?>(null) }
@@ -378,11 +467,9 @@ fun Haven(
         currentGenerationJob = null
         isGenerating = false
         isGeneratingSuggestions = false
-        try {
-            ModelManager.activeEngine?.unloadModel()
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        suggestionJob?.cancel()
+        // Releases the model and forgets it, so the next prompt reloads it rather than waiting on a dead engine.
+        ModelManager.stopGeneration()
         activeAiMessageIndex?.let { idx ->
             if (idx in messages.indices) {
                 messages = messages.mapIndexed { i, m ->
@@ -399,7 +486,9 @@ fun Haven(
         activeAiMessageIndex = null
     }
 
-    val processPrompt: (String) -> Unit = { promptText ->
+    // allowWeb: true only for text the user typed themselves. Prompts handed over by other screens
+    // (notes, summaries...) may contain private documents and are never turned into web searches.
+    val processPrompt: (String, Boolean) -> Unit = { promptText, allowWeb ->
         if (promptText.isNotBlank() && !isGenerating) {
             val userMsg = ChatMessage(isUser = true, text = promptText)
             val aiMsg = ChatMessage(isUser = false, text = "...")
@@ -409,6 +498,7 @@ fun Haven(
 
             isGenerating = true
             isGeneratingSuggestions = false
+            suggestionJob?.cancel()
 
             currentGenerationJob = scope.launch(Dispatchers.IO) {
                 try {
@@ -437,6 +527,39 @@ fun Haven(
                         return@launch
                     }
 
+                    // Optional live web context: only when the user switched the Web button on. If the web
+                    // can't be used (offline, providers down) we say so and answer from the model's own knowledge.
+                    var webBlock = ""
+                    var webSources = ""
+                    var answerPrefix = ""
+                    if (allowWeb && WebSearchSettings.isEnabled(context, WebSearchSettings.SCOPE_HAVEN)) {
+                        withContext(Dispatchers.Main) {
+                            messages = messages.mapIndexed { idx, m ->
+                                if (idx == aiMessageIndex) m.copy(text = "Searching the web...") else m
+                            }
+                        }
+                        val outcome = WebSearchService.get(context).search(
+                            promptText,
+                            // Roughly a fifth of the context window, in characters.
+                            WebSearchOptions(maxContextChars = (contextLength * 0.8f).toInt().coerceIn(1200, 4500))
+                        )
+                        ensureActive()
+                        when (outcome) {
+                            is WebSearchOutcome.Success -> {
+                                webBlock = outcome.context.promptBlock
+                                webSources = outcome.context.sourcesFooter
+                            }
+                            is WebSearchOutcome.Unavailable -> {
+                                if (outcome.userMessage.isNotBlank()) answerPrefix = outcome.userMessage + "\n\n"
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            messages = messages.mapIndexed { idx, m ->
+                                if (idx == aiMessageIndex) m.copy(text = "...") else m
+                            }
+                        }
+                    }
+
                     // Smart conversation history memory window (preserves multi-turn context safely within model limits)
                     val recentHistory = messages.subList(0, aiMessageIndex).takeLast(6)
                     var historyText = recentHistory.joinToString("\n") { msg ->
@@ -454,69 +577,82 @@ fun Haven(
                         promptText
                     }
 
+                    val webSection = if (webBlock.isNotBlank()) "$webBlock\n\n" else ""
                     val contextPrompt = if (historyText.isNotBlank()) {
-                        "Previous Conversation Context:\n$historyText\n\nUser: $safePromptText\nAssistant:"
+                        "Previous Conversation Context:\n$historyText\n\n${webSection}User: $safePromptText\nAssistant:"
                     } else {
-                        "User: $safePromptText\nAssistant:"
+                        "${webSection}User: $safePromptText\nAssistant:"
                     }
 
-                    val finalPrompt = if (guidelinePrompt.isNotBlank()) {
-                        "$guidelinePrompt\n\n$contextPrompt"
+                    // The user's style prompt plus, when switched on in Settings, the interest-tag tone.
+                    val fullGuideline = com.mucephei.app.ai.AiPersonalization.withTone(context, guidelinePrompt)
+                    val finalPrompt = if (fullGuideline.isNotBlank()) {
+                        "$fullGuideline\n\n$contextPrompt"
                     } else {
                         contextPrompt
                     }
 
                     var accumulated = ""
+                    var lastUiUpdate = 0L
                     engine.generateResponse(finalPrompt) { token, done ->
                         accumulated += token
+                        // Redraw the chat at most ~16 times a second while streaming: rebuilding the message list
+                        // for every single token made long answers stutter. The final token always goes through.
+                        val now = System.currentTimeMillis()
+                        if (!done && now - lastUiUpdate < 60) return@generateResponse
+                        lastUiUpdate = now
+                        val snapshot = accumulated
                         scope.launch(Dispatchers.Main) {
+                            // A reasoning model's <think> section is never shown.
+                            val visible = com.mucephei.app.ai.AiText.stripThink(snapshot, streaming = !done)
                             messages = messages.mapIndexed { idx, m ->
-                                if (idx == aiMessageIndex) m.copy(text = accumulated) else m
+                                if (idx == aiMessageIndex) m.copy(text = answerPrefix + visible.ifEmpty { "..." }) else m
                             }
                             if (done) {
-                                if (accumulated.isBlank()) {
+                                val finalText = com.mucephei.app.ai.AiText.stripThink(snapshot)
+                                if (finalText.isBlank()) {
                                     messages = messages.mapIndexed { idx, m ->
                                         if (idx == aiMessageIndex) m.copy(text = "The local AI model did not generate a response. The input prompt or history may exceed the model's memory/context window limit. Try clearing chat history or shortening your prompt.") else m
                                     }
                                     isGeneratingSuggestions = false
                                     isGenerating = false
-                                } else if (!accumulated.startsWith("Error") && !accumulated.startsWith("خطأ")) {
-                                    val trimmed = accumulated.trimEnd()
-                                    val formattedText = if (trimmed.isNotEmpty() && !trimmed.endsWith(".") && !trimmed.endsWith("!") && !trimmed.endsWith("?") && !trimmed.endsWith(":") && !trimmed.endsWith("\"") && !trimmed.endsWith("*") && !trimmed.endsWith(")")) {
-                                        "$trimmed..."
-                                    } else {
-                                        trimmed
-                                    }
+                                } else if (!snapshot.startsWith("Error") && !snapshot.startsWith("خطأ")) {
+                                    // The answer is shown exactly as the model wrote it (no "..." added to answers that
+                                    // merely end in a code block, a number or non-English punctuation).
                                     messages = messages.mapIndexed { idx, m ->
-                                        if (idx == aiMessageIndex) m.copy(text = formattedText) else m
+                                        if (idx == aiMessageIndex) m.copy(text = answerPrefix + finalText + webSources) else m
                                     }
-
-                                    // Generate topic-specific follow-up suggestions AFTER the main job is completed
-                                    isGeneratingSuggestions = true
-                                    scope.launch(Dispatchers.IO) {
-                                        try {
-                                            val followUpPrompt = SuggestionGenerator.buildFollowUpPrompt(formattedText)
-                                            var sugAccumulated = ""
-                                            engine.generateResponse(followUpPrompt) { sugToken, sugDone ->
-                                                sugAccumulated += sugToken
-                                                if (sugDone) {
-                                                    val suggestions = SuggestionGenerator.parseFollowUpQuestions(sugAccumulated)
-                                                    scope.launch(Dispatchers.Main) {
-                                                        messages = messages.mapIndexed { idx, m ->
-                                                            if (idx == aiMessageIndex) m.copy(suggestions = suggestions) else m
+                                    if (engine is com.mucephei.app.ai.RemoteLLMEngine) {
+                                        // A cloud model can write suggestions while the user already types the next
+                                        // question, so the chat is free again right away.
+                                        isGenerating = false
+                                        isGeneratingSuggestions = true
+                                        suggestionJob = scope.launch(Dispatchers.IO) {
+                                            try {
+                                                val followUpPrompt = SuggestionGenerator.buildFollowUpPrompt(finalText)
+                                                var sugAccumulated = ""
+                                                engine.generateResponse(followUpPrompt) { sugToken, sugDone ->
+                                                    sugAccumulated += sugToken
+                                                    if (sugDone) {
+                                                        val suggestions = SuggestionGenerator.parseFollowUpQuestions(sugAccumulated)
+                                                        scope.launch(Dispatchers.Main) {
+                                                            messages = messages.mapIndexed { idx, m ->
+                                                                if (idx == aiMessageIndex) m.copy(suggestions = suggestions) else m
+                                                            }
+                                                            isGeneratingSuggestions = false
                                                         }
-                                                        isGeneratingSuggestions = false
-                                                        isGenerating = false
                                                     }
                                                 }
-                                            }
-                                        } catch (e: Exception) {
-                                            e.printStackTrace()
-                                            scope.launch(Dispatchers.Main) {
-                                                isGeneratingSuggestions = false
-                                                isGenerating = false
+                                            } catch (e: Exception) {
+                                                e.printStackTrace()
+                                                scope.launch(Dispatchers.Main) { isGeneratingSuggestions = false }
                                             }
                                         }
+                                    } else {
+                                        // An on-device model cannot write suggestions and answer at the same time, and
+                                        // waiting for them kept the input locked for seconds after every reply.
+                                        isGeneratingSuggestions = false
+                                        isGenerating = false
                                     }
                                 } else {
                                     isGeneratingSuggestions = false
@@ -541,10 +677,16 @@ fun Haven(
 
     // Process structured request or plain text prompt if received from other composables
     LaunchedEffect(incomingRequest, incomingPrompt) {
+        if (incomingRequest is HavenRequest.ImportConversation) {
+            // Hand-over of an existing conversation: show it, don't generate anything.
+            onPromptConsumed()
+            messages = messages + incomingRequest.toChatMessages()
+            return@LaunchedEffect
+        }
         val requestToProcess = incomingRequest ?: incomingPrompt?.let { HavenRequest.TextPrompt(it) }
         if (requestToProcess != null && requestToProcess.promptText.isNotBlank()) {
             onPromptConsumed()
-            processPrompt(requestToProcess.promptText)
+            processPrompt(requestToProcess.promptText, false)
         }
     }
 
@@ -649,48 +791,121 @@ fun Haven(
         }
     }
 
+    // Re-check All Files Access whenever the user comes back to the app (e.g. from system settings): the
+    // warning disappears at once and the model list refreshes without touching the refresh button.
+    var hasAllFiles by remember { mutableStateOf(ModelUtils.hasAllFilesAccess()) }
+    DisposableEffect(context) {
+        val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val now = ModelUtils.hasAllFilesAccess()
+                if (now != hasAllFiles) {
+                    hasAllFiles = now
+                    scope.launch(Dispatchers.IO) {
+                        val refreshed = ModelUtils.getAllAvailableModels(context, prefs, gson)
+                        withContext(Dispatchers.Main) { availableModels = refreshed }
+                    }
+                }
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+    var showRemoteAiSettings by remember { mutableStateOf(false) }
+    val linkOpener = com.mucephei.app.ui.components.LocalLinkOpener.current
+
+    if (showRemoteAiSettings) {
+        com.mucephei.app.ui.components.RemoteAiDialog(onDismiss = { showRemoteAiSettings = false })
+    }
+
+    // The first-run introduction asked for an AI model to be set up: open the matching screen.
+    LaunchedEffect(introSetup) {
+        when (introSetup) {
+            com.mucephei.app.ui.intro.AiSetup.LOCAL_MODEL -> modelPickerLauncher.launch(arrayOf("*/*"))
+            com.mucephei.app.ui.intro.AiSetup.REMOTE_KEY -> showRemoteAiSettings = true
+            else -> Unit
+        }
+        if (introSetup != null) onIntroSetupConsumed()
+    }
+
     // Settings Dialog
     if (showSettingsDialog) {
-        AlertDialog(
-            onDismissRequest = { showSettingsDialog = false },
-            title = {
-                Text(
-                    text = "AI Assistant Settings",
-                    style = HandwritingTypography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+        GlassDialog(
+            title = "AI Assistant Settings",
+            icon = Icons.Rounded.Psychology,
+            subtitle = modelStatusText,
+            onDismiss = { showSettingsDialog = false },
+            footer = {
+                GlassButton(
+                    text = "Done",
+                    onClick = { showSettingsDialog = false },
+                    modifier = Modifier.weight(1f),
+                    filled = true
                 )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 500.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // 1. Model File Selection
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+        ) {
+            run {
+                run {
+                    // 0. Remote AI (same dialog as Settings > AI model)
+                    GlassCollapsible(
+                        title = "AI source",
+                        icon = Icons.Rounded.Cloud,
+                        summary = com.mucephei.app.ai.RemoteAi.sourceLabel(context)
+                    ) {
                         Text(
-                            text = "AI Model File Selection",
-                            style = HandwritingTypography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "Now using: " + com.mucephei.app.ai.RemoteAi.sourceLabel(context),
+                            style = HandwritingTypography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                         )
+                        GlassButton(
+                            text = "Use a cloud model",
+                            icon = Icons.Rounded.Cloud,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showRemoteAiSettings = true }
+                        )
+                    }
+
+                    // 1. Model File Selection
+                    GlassCollapsible(
+                        title = "On-device model",
+                        icon = Icons.Rounded.Memory,
+                        summary = if (!selectedModelPath.isNullOrBlank()) File(selectedModelPath!!).name else "No model file selected"
+                    ) {
                         val currentFileName = if (!selectedModelPath.isNullOrBlank()) File(selectedModelPath!!).name else "No model file selected"
                         Text(
                             text = "Currently Selected: $currentFileName",
                             style = HandwritingTypography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                         )
-                        Button(
-                            onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Text("Choose Model File")
-                        }
+                        GlassButton(
+                            text = "Choose model file",
+                            icon = Icons.Rounded.FolderOpen,
+                            filled = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { modelPickerLauncher.launch(arrayOf("*/*")) }
+                        )
+                        Text(
+                            text = "This app works best with small models such as Gemma-3-1B-INT4 (about 550 MB). " +
+                                "Download the .task file from the official page (it needs a free Hugging Face login and " +
+                                "accepting Google's license)",
+                            style = HandwritingTypography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                        GlassButton(
+                            text = "Open the Gemma-3-1B page in Oasis",
+                            icon = Icons.Rounded.Language,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                showSettingsDialog = false
+                                com.mucephei.app.ui.components.openLink(
+                                    context, linkOpener,
+                                    "https://huggingface.co/litert-community/Gemma3-1B-IT"
+                                )
+                            }
+                        )
 
                         // Storage Permission Banner if All Files Access is not granted
-                        if (!ModelUtils.hasAllFilesAccess()) {
+                        if (!hasAllFiles) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -713,12 +928,11 @@ fun Haven(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Button(
-                                        onClick = { ModelUtils.requestAllFilesAccess(context) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                                    ) {
-                                        Text("Grant All Files Access")
-                                    }
+                                    GlassButton(
+                                        text = "Grant all files access",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        onClick = { ModelUtils.requestAllFilesAccess(context) }
+                                    )
                                 }
                             }
                         }
@@ -726,19 +940,18 @@ fun Haven(
 
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                     // Requirement 3 & 4 & 5: Saved & Detected Models
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassCollapsible(title = "Saved & detected models", icon = Icons.Rounded.Storage) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Saved & Detected Models",
+                                text = "Tap a model to switch",
                                 style = HandwritingTypography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
                             IconButton(
                                 onClick = {
@@ -747,7 +960,7 @@ fun Haven(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
+                                    imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Refresh Models",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -761,7 +974,7 @@ fun Haven(
 
                         if (availableModels.isEmpty()) {
                             Text(
-                                text = "No models detected. Place .gguf / .bin / .task / .pte files in 'Downloads/Mu Cephei/Models' or choose a file above.",
+                                text = "Currently no models are detected. Place .gguf / .bin / .task / .pte files in 'Downloads/Mu Cephei/Models' or choose a file above.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                                 modifier = Modifier.padding(vertical = 4.dp)
@@ -821,9 +1034,8 @@ fun Haven(
                                                 }
                                             },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                                        border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+                                        color = if (isCurrent) glassAccent().copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f),
+                                        border = if (isCurrent) BorderStroke(1.5.dp, glassAccent()) else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -898,7 +1110,7 @@ fun Haven(
                                                     }
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Default.Delete,
+                                                        imageVector = Icons.Rounded.Delete,
                                                         contentDescription = "Delete model from app files",
                                                         tint = MaterialTheme.colorScheme.error
                                                     )
@@ -911,17 +1123,15 @@ fun Haven(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                     // 2. Presets & Modes (Shown directly by default)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassCollapsible(
+                        title = "Speed & memory",
+                        icon = Icons.Rounded.Tune,
+                        summary = selectedPreset.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+                    ) {
                         Text(
-                            text = "Response & Memory Presets",
-                            style = HandwritingTypography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Select an operation mode. 'Max' is default with everything maxed for highest quality.",
+                            text = "Select an operation mode. 'Auto' is the default; 'Max' uses everything for the highest quality.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -936,55 +1146,30 @@ fun Haven(
 
                         presets.forEach { (key, title, desc) ->
                             val isSelected = selectedPreset == key
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { applyPreset(key) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            style = HandwritingTypography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = { applyPreset(key) }
-                                        )
-                                    }
-                                    Text(
-                                        text = desc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                    )
-                                }
-                            }
+                            GlassChoiceTile(
+                                title = title,
+                                subtitle = desc,
+                                selected = isSelected,
+                                onClick = { applyPreset(key) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                     // 3. Common Response Prompts & Tweaks (Grouped by Type)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = "Common Response Tweaks & Prompts",
-                            style = HandwritingTypography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    GlassCollapsible(
+                        title = "Answer style",
+                        icon = Icons.Rounded.AutoAwesome,
+                        summary = "Tone, length, format, audience, focus"
+                    ) {
                         Text(
                             text = "Choose response tweaks by type (select one from each type):",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
 
+                        @OptIn(ExperimentalLayoutApi::class)
                         @Composable
                         fun TweakGroupSection(
                             title: String,
@@ -992,60 +1177,35 @@ fun Haven(
                             selectedPrompt: String,
                             onSelectionChanged: (String) -> Unit
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = title,
                                     style = HandwritingTypography.titleSmall,
-                                    color = MaterialTheme.colorScheme.secondary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     tweaks.forEach { option ->
                                         val isSelected = selectedPrompt == option.promptText
-                                        OutlinedButton(
+                                        GlassChip(
+                                            text = option.label,
+                                            selected = isSelected,
                                             onClick = {
                                                 val next = if (isSelected) "" else option.promptText
                                                 onSelectionChanged(next)
                                                 val msg = if (!isSelected) "Applied: ${option.label}" else "Cleared ${title.lowercase()}"
                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else Color.Transparent
-                                            ),
-                                            border = BorderStroke(
-                                                if (isSelected) 1.5.dp else 1.dp,
-                                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                            ),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = option.label,
-                                                    style = HandwritingTypography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                if (isSelected) {
-                                                    Text(
-                                                        text = "✓ Selected",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
                                             }
-                                        }
+                                        )
                                     }
                                 }
                             }
                         }
 
                         TweakGroupSection(
-                            title = "Number of Words",
+                            title = "Answer length",
                             tweaks = wordCountTweaks,
                             selectedPrompt = selectedWordCountPrompt
                         ) { next ->
@@ -1085,35 +1245,61 @@ fun Haven(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                    // 4. Advanced Settings Toggle & Section
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showAdvancedSettings = !showAdvancedSettings
-                                    prefs.edit().putBoolean("show_advanced", showAdvancedSettings).apply()
-                                }
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    // Personalization: shared with Settings and with Ask AI, so a change here applies everywhere.
+                    run {
+                        val askPrefs = remember { context.getSharedPreferences("ask_ai_prefs", Context.MODE_PRIVATE) }
+                        var toneOn by remember { mutableStateOf(com.mucephei.app.ai.AiPersonalization.toneEnabled(context)) }
+                        var toneLevel by remember { mutableStateOf(com.mucephei.app.ai.AiPersonalization.toneLevel(context)) }
+                        var anySource by remember { mutableStateOf(askPrefs.getBoolean("any_source", false)) }
+                        var suggest by remember { mutableStateOf(askPrefs.getBoolean("suggest", false)) }
+                        GlassCollapsible(
+                            title = "Personalization & sources",
+                            icon = Icons.Rounded.Psychology,
+                            summary = (if (toneOn) "Interests: ${toneLevel.label}" else "Interests: off") +
+                                (if (anySource) " \u00B7 any source" else "")
                         ) {
-                            Text(
-                                text = "Advanced Model Parameters",
-                                style = HandwritingTypography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
+                            GlassSwitchRow(
+                                title = "Talk in light of my interests",
+                                subtitle = "Uses your interest tags (Settings > Interest tags)",
+                                checked = toneOn,
+                                onCheckedChange = { toneOn = it; com.mucephei.app.ai.AiPersonalization.setTone(context, it) }
                             )
-                            Text(
-                                text = if (showAdvancedSettings) "Hide [-]" else "View [+]",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.End
+                            if (toneOn) {
+                                GlassSegmented(
+                                    options = com.mucephei.app.ai.ToneLevel.values().map { it.label },
+                                    selectedIndex = toneLevel.ordinal,
+                                    onSelect = {
+                                        toneLevel = com.mucephei.app.ai.ToneLevel.values()[it]
+                                        com.mucephei.app.ai.AiPersonalization.setToneLevel(context, toneLevel)
+                                    }
+                                )
+                            }
+                            GlassSwitchRow(
+                                title = "Answer using any source in Ask AI",
+                                subtitle = "If the page or notes don\u2019t contain the answer, use the web or the model\u2019s knowledge",
+                                checked = anySource,
+                                onCheckedChange = { anySource = it; askPrefs.edit().putBoolean("any_source", it).apply() }
+                            )
+                            GlassSwitchRow(
+                                title = "Suggest questions in Ask AI",
+                                subtitle = "Shows model-written questions next to the built-in ones",
+                                checked = suggest,
+                                onCheckedChange = { suggest = it; askPrefs.edit().putBoolean("suggest", it).apply() }
                             )
                         }
+                    }
 
+                    // Advanced model parameters (folded by default; remembers its state)
+                    GlassCollapsible(
+                        title = "Advanced model parameters",
+                        icon = Icons.Rounded.Tune,
+                        expanded = showAdvancedSettings,
+                        onExpandedChange = {
+                            showAdvancedSettings = it
+                            prefs.edit().putBoolean("show_advanced", it).apply()
+                        }
+                    ) {
                         if (showAdvancedSettings) {
                             Column(
                                 modifier = Modifier
@@ -1283,13 +1469,8 @@ fun Haven(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSettingsDialog = false }) {
-                    Text("Done", style = HandwritingTypography.titleMedium)
-                }
             }
-        )
+        }
     }
 
     Column(
@@ -1325,34 +1506,28 @@ fun Haven(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                ThemedActionButton(
+                    icon = Icons.Rounded.Delete,
+                    contentDescription = "Clear Chat",
+                    tint = MaterialTheme.colorScheme.error,
                     onClick = {
                         messages = listOf(
                             ChatMessage(
                                 isUser = false,
-                                text = "Welcome to AI Haven. Converse with your local model or configure settings via the top-right button."
+                                text = "Welcome to AI Haven. Converse with your AI model or configure it via the top-right settings button."
                             )
                         )
                         prefs.edit().remove("chat_messages_json").apply()
                         Toast.makeText(context, "Conversation history cleared", Toast.LENGTH_SHORT).show()
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Clear Chat",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
+                )
 
-                IconButton(
-                    onClick = { showSettingsDialog = true }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                ThemedActionButton(
+                    onClick = { showSettingsDialog = true },
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    tint = glassAccent()
+                )
             }
         }
 
@@ -1363,20 +1538,17 @@ fun Haven(
 
         // Message Export / Send Dialog
         if (messageToExport != null) {
-            AlertDialog(
-                onDismissRequest = { messageToExport = null },
-                title = {
-                    Text(
-                        text = "Send Text to Other Screens",
-                        style = HandwritingTypography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+            GlassDialog(
+                title = "Use this answer",
+                subtitle = "Send it to another screen",
+                icon = Icons.Rounded.Send,
+                onDismiss = { messageToExport = null },
+                footer = {
+                    GlassButton(text = "Close", onClick = { messageToExport = null }, modifier = Modifier.weight(1f), filled = true)
+                }
+            ) {
+                run {
+                    run {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1387,7 +1559,7 @@ fun Haven(
                                     RoundedCornerShape(8.dp)
                                 ),
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                            color = Color.White.copy(alpha = 0.06f)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1403,27 +1575,28 @@ fun Haven(
                             }
                         }
 
-                        HorizontalDivider()
 
-                        Button(
+                        GlassButton(
+                            text = "Save as New Note in Capsule",
+                            filled = true,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val text = messageToExport!!
                                 messageToExport = null
                                 scope.launch(Dispatchers.IO) {
-                                    val note = Note(title = "AI Haven Output", bodyText = text)
+                                    val note = Note(title = "AI Haven Output", bodyText = text, folder = com.mucephei.app.data.model.HAVEN_AI_FOLDER)
                                     repository.saveNote(note)
                                     withContext(Dispatchers.Main) {
                                         Toast.makeText(context, "Saved as new note in Capsule", Toast.LENGTH_SHORT).show()
                                     }
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Save as New Note in Capsule")
-                        }
+                            }
+                        )
 
-                        Button(
+                        GlassButton(
+                            text = "Append to Latest Note",
+                            filled = false,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val text = messageToExport!!
                                 messageToExport = null
@@ -1439,33 +1612,31 @@ fun Haven(
                                             Toast.makeText(context, "Appended to latest note", Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
-                                        val newNote = Note(title = "AI Haven Output", bodyText = text)
+                                        val newNote = Note(title = "AI Haven Output", bodyText = text, folder = com.mucephei.app.data.model.HAVEN_AI_FOLDER)
                                         repository.saveNote(newNote)
                                         withContext(Dispatchers.Main) {
                                             Toast.makeText(context, "Created new note in Capsule", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Append to Latest Note")
-                        }
+                            }
+                        )
 
-                        Button(
+                        GlassButton(
+                            text = "Search with Oasis",
+                            filled = false,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val text = messageToExport!!
                                 messageToExport = null
                                 onSearchWithOasis(text)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Search with Oasis", color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        }
+                            }
+                        )
 
-                        Button(
+                        GlassButton(
+                            text = "Copy to Clipboard",
+                            filled = false,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val text = messageToExport!!
                                 messageToExport = null
@@ -1473,14 +1644,13 @@ fun Haven(
                                 val clip = android.content.ClipData.newPlainText("Haven Output", text)
                                 clipboard.setPrimaryClip(clip)
                                 Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Copy to Clipboard", color = MaterialTheme.colorScheme.onSurface)
-                        }
+                            }
+                        )
 
-                        Button(
+                        GlassButton(
+                            text = "Share Text",
+                            filled = false,
+                            modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val text = messageToExport!!
                                 messageToExport = null
@@ -1490,20 +1660,11 @@ fun Haven(
                                     type = "text/plain"
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, null))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Share Text", color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { messageToExport = null }) {
-                        Text("Close")
+                            }
+                        )
                     }
                 }
-            )
+            }
         }
 
         // Chat Messages List
@@ -1524,16 +1685,16 @@ fun Haven(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = if (msg.isUser) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            glassAccent().copy(alpha = 0.26f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                            Color.White.copy(alpha = 0.08f)
                         },
                         modifier = Modifier
                             .widthIn(max = 350.dp)
                             .border(
                                 1.dp,
-                                if (msg.isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                if (msg.isUser) glassAccent().copy(alpha = 0.50f)
+                                else Color.White.copy(alpha = 0.16f),
                                 RoundedCornerShape(16.dp)
                             )
                             .clickable { messageToExport = msg.text }
@@ -1550,7 +1711,7 @@ fun Haven(
                             Text(
                                 text = "Tap for options",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                                color = glassAccent().copy(alpha = 0.8f)
                             )
                         }
                     }
@@ -1607,15 +1768,15 @@ fun Haven(
                         lastMessage.suggestions.forEach { suggestion ->
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                color = Color.White.copy(alpha = 0.07f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .border(
                                         1.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                                        glassAccent().copy(alpha = 0.45f),
                                         RoundedCornerShape(16.dp)
                                     )
-                                    .clickable { processPrompt(suggestion) }
+                                    .clickable { processPrompt(suggestion, true) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1652,15 +1813,23 @@ fun Haven(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                WebSearchToggle(scope = WebSearchSettings.SCOPE_HAVEN)
+
                 OutlinedTextField(
                     value = inputPrompt,
                     onValueChange = { inputPrompt = it },
                     placeholder = { Text("Ask your local AI model...") },
                     modifier = Modifier.weight(1f),
                     textStyle = HandwritingTypography.bodyMedium,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
                     maxLines = 4,
-                    enabled = !isGenerating
+                    enabled = !isGenerating,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = glassAccent(),
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
+                        focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
+                    )
                 )
 
                 if (isGenerating) {
@@ -1671,7 +1840,7 @@ fun Haven(
                             .background(MaterialTheme.colorScheme.errorContainer, CircleShape)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Stop,
+                            imageVector = Icons.Rounded.Stop,
                             contentDescription = "Stop Generation",
                             tint = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -1682,14 +1851,21 @@ fun Haven(
                             if (inputPrompt.isBlank() || isGenerating) return@IconButton
                             val promptText = inputPrompt.trim()
                             inputPrompt = ""
-                            processPrompt(promptText)
+                            processPrompt(promptText, true)
                         },
-                        enabled = inputPrompt.isNotBlank() && !isGenerating
+                        enabled = inputPrompt.isNotBlank() && !isGenerating,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(
+                                if (inputPrompt.isNotBlank() && !isGenerating) glassAccent().copy(alpha = 0.92f)
+                                else Color.White.copy(alpha = 0.12f),
+                                CircleShape
+                            )
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = "Send Message",
-                            tint = if (inputPrompt.isNotBlank() && !isGenerating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            tint = if (inputPrompt.isNotBlank() && !isGenerating) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                         )
                     }
                 }
@@ -1697,3 +1873,27 @@ fun Haven(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun HavenPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val db = remember {
+        androidx.room.Room.inMemoryDatabaseBuilder(context, com.mucephei.app.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+    val repo = remember { NoteRepository(context, db.noteDao()) }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    com.mucephei.app.theme.GlassMaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(),
+        typography = androidx.compose.material3.Typography(),
+        glassify = true
+    ) {
+        Haven(
+            pagerState = pagerState,
+            repository = repo
+        )
+    }
+}
+

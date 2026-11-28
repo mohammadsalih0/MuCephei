@@ -1,17 +1,12 @@
 package com.mucephei.app.ui.dialogs
 
+import com.mucephei.app.ui.components.GlassPanel
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,8 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +34,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,9 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -58,15 +56,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.mucephei.app.R
-import com.mucephei.app.theme.GarnetStarIcon
+import com.mucephei.app.theme.AppLauncherIcon
+import com.mucephei.app.theme.GarnetStarExplorer
 import com.mucephei.app.theme.HandwritingTypography
+import com.mucephei.app.theme.MuCepheiStarAnimation
 import com.mucephei.app.theme.sketchyBorder
 
 /**
  * Serene "About" Dialog for MuCephei:
  * - App version & official GitHub repository link
- * - High-res shipped astronomical photograph with Photo Credit to Dan Kagelmacher
+ * - A living, animated portrait of Mu Cephei (the Garnet Star) drawn entirely in Compose
  * - Calm description paragraph
  * - Scroll-triggered animated transition revealing the burning text effect & italic dedication
  */
@@ -77,8 +76,8 @@ fun AboutDialog(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-    val appVersion = packageInfo.versionName
+    // Read once, not on every recomposition.
+    val appVersion = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
     // Trigger reveal when scrolled near middle/end or if short content fits
     val isScrolledToEnd by remember {
@@ -87,41 +86,24 @@ fun AboutDialog(
         }
     }
 
-    // Animated flame burn color pulse for the word "burn"
-    val infiniteTransition = rememberInfiniteTransition(label = "burn_glow")
-    val burnGlowColor by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "burn_glow_float"
-    )
+    var showExplorer by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val linkOpener = com.mucephei.app.ui.components.LocalLinkOpener.current
+    val garnetBrush = Brush.horizontalGradient(listOf(Color(0xFFFFB38A), Color(0xFFE5502F), Color(0xFFFFC46B)))
 
-    val burnFlameColor = remember(burnGlowColor) {
-        // Pulse between deep crimson ruby (#E74C3C) and bright fiery gold (#FF9F43)
-        Color(
-            red = 0.90f + 0.10f * burnGlowColor,
-            green = 0.25f + 0.35f * burnGlowColor,
-            blue = 0.20f,
-            alpha = 1.0f
-        )
+    // The full-screen star is only built when asked for: it draws every frame and is heavy.
+    if (showExplorer) {
+        GarnetStarExplorer(onClose = { showExplorer = false })
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-                .sketchyBorder(
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
-                    strokeWidth = 1.2.dp,
-                    cornerRadius = 20.dp
-                ),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(20.dp)
+        com.mucephei.app.util.HideStatusBarInDialog()
+        AnimatedVisibility(
+            visible = shown,
+            enter = fadeIn(tween(550)) + scaleIn(initialScale = 0.94f, animationSpec = tween(550))
         ) {
+        GlassPanel(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,13 +118,12 @@ fun AboutDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GarnetStarIcon(size = 34.dp)
-                        Spacer(modifier = Modifier.width(10.dp))
+                        AppLauncherIcon(size = 40.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "MuCephei",
-                                style = HandwritingTypography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = HandwritingTypography.headlineMedium.copy(brush = garnetBrush)
                             )
                             Text(
                                 text = "Version $appVersion",
@@ -154,7 +135,7 @@ fun AboutDialog(
 
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -184,7 +165,7 @@ fun AboutDialog(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Code,
+                        imageVector = Icons.Rounded.Code,
                         contentDescription = "GitHub Repository",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
@@ -199,46 +180,103 @@ fun AboutDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Shipped Astronomical Photograph with Photo Credit Overlay
+                // Living portrait of Mu Cephei (replaces the old photograph)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                        .height(220.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.5.dp, garnetBrush, RoundedCornerShape(18.dp))
+                        .clickable { showExplorer = true }
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.garnet_star_space),
-                        contentDescription = "MuCephei — Herschel's Garnet Star",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    // Photo Credit Badge
-                    Box(
+                    // Holds still while the full-screen explorer is open on top of it.
+                    MuCepheiStarAnimation(modifier = Modifier.fillMaxSize(), animate = !showExplorer)
+                    Text(
+                        text = "Tap to explore \u2726",
+                        style = HandwritingTypography.labelSmall,
+                        color = Color.White.copy(alpha = 0.9f),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(topStart = 8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.40f))
+                            .border(1.dp, Color(0xFFFFB38A).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 14.dp, bottom = 10.dp)
                     ) {
                         Text(
-                            text = "Photo by Dan Kagelmacher",
+                            text = "\u03BC Cephei",
+                            style = HandwritingTypography.titleSmall,
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                        Text(
+                            text = "Herschel's Garnet Star \u00B7 red supergiant",
                             style = HandwritingTypography.labelSmall,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = Color.White.copy(alpha = 0.65f)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Normal Style Informational Paragraph
+                // Gradient rule with a small star in the middle
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFF8F6B).copy(alpha = 0.6f)))))
+                    Text("  \u2726  ", style = HandwritingTypography.labelMedium, color = Color(0xFFFFB38A))
+                    Box(modifier = Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(Color(0xFFFF8F6B).copy(alpha = 0.6f), Color.Transparent))))
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
-                    text = "Mu Cephei (RA 21h 43m 30.5s, Dec +58° 46′ 48″), Herschel's Garnet Star, pulses like a giant, quiet heart against the dark canvas of space. Named in 1783 for its mesmerizing ruby warmth, this deep crimson beacon shines like a love meant to defy time itself.",
+                    text = "Mu Cephei, Herschel's Garnet Star, is a red supergiant in the constellation Cepheus and one of the " +
+                        "largest stars we know. In 1783 William Herschel described it as \u201Ca very fine deep garnet colour\u201D, " +
+                        "and the name stayed. It swells and fades over months, a slow, quiet heartbeat against the dark of space. " +
+                        "This app carries its name as a small promise: warm, steady, and made to last.",
                     style = HandwritingTypography.bodyMedium.copy(
                         lineHeight = 22.sp,
                         textAlign = TextAlign.Center
                     ),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                 )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Coordinates: a link that opens the star in the WorldWide Telescope, inside Oasis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFFF8F6B).copy(alpha = 0.10f))
+                        .border(1.dp, Color(0xFFFF8F6B).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .clickable {
+                            com.mucephei.app.ui.components.openLink(
+                                context, linkOpener,
+                                "https://worldwidetelescope.org/webclient/#/place=19.262&ra=21.72500&dec=58.78000&fov=0.23438"
+                            )
+                            onDismiss()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                ) {
+                    Text("\u2726", color = Color(0xFFFFB38A), style = HandwritingTypography.labelLarge)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "RA 21h 43m 30.5s  \u00B7  Dec +58\u00B0 46\u2032 48\u2033",
+                            style = HandwritingTypography.labelMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+                            color = Color(0xFFFFB38A)
+                        )
+                        Text(
+                            text = "Open in the WorldWide Telescope",
+                            style = HandwritingTypography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -258,7 +296,8 @@ fun AboutDialog(
                             text = "for Ushiro no Shoumen Daare",
                             style = HandwritingTypography.bodyLarge.copy(
                                 fontStyle = FontStyle.Italic,
-                                fontSize = 8.sp,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp,
                                 textAlign = TextAlign.Center
                             ),
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.80f)
@@ -267,5 +306,13 @@ fun AboutDialog(
                 }
             }
         }
+        }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AboutDialogPreview() {
+    AboutDialog(onDismiss = {})
+}
+

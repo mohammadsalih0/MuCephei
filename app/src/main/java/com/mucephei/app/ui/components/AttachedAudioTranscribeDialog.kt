@@ -1,5 +1,6 @@
 package com.mucephei.app.ui.components
 
+import androidx.compose.ui.graphics.Color
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -15,11 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,18 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.mucephei.app.ai.ModelManager
-import com.mucephei.app.ai.WhisperCppEngine
 import com.mucephei.app.data.model.MediaItem
 import com.mucephei.app.theme.HandwritingTypography
 import com.mucephei.app.util.AudioUtils
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
  * Dialog for transcribing an attached audio file:
  * - If a transcript was saved during recording, provides a 1-tap "Insert Saved Transcript" button.
- * - If Whisper.cpp engine is loaded, provides "Transcribe with Whisper.cpp (AI)".
+ * - If a cloud transcription model is enabled in Settings, provides "Transcribe with <model>".
  * - Otherwise, plays the audio recording with MediaPlayer controls and provides "Start Live Voice Dictation".
  */
 @Composable
@@ -71,10 +71,9 @@ fun AttachedAudioTranscribeDialog(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val savedTranscript = mediaItem.metadata.transcript
-    val whisperEngine = remember { ModelManager.activeEngine as? WhisperCppEngine }
 
     LaunchedEffect(mediaItem) {
-        if (savedTranscript.isNullOrBlank() && whisperEngine == null) {
+        if (savedTranscript.isNullOrBlank()) {
             try {
                 val player = MediaPlayer().apply {
                     val uri = if (mediaItem.uri.startsWith("/")) {
@@ -129,162 +128,150 @@ fun AttachedAudioTranscribeDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    val accent = glassAccent()
+    val accent2 = glassAccent2()
+
+    GlassDialog(
+        title = "Transcribe audio",
+        subtitle = mediaItem.metadata.title ?: mediaItem.metadata.fileName ?: "audio_attachment.m4a",
+        icon = Icons.Rounded.RecordVoiceOver,
+        onDismiss = onDismiss,
+        footer = {
+            GlassButton(text = "Close", onClick = onDismiss, modifier = Modifier.weight(1f), filled = true)
+        }
+    ) {
+        Text(
+            text = statusText,
+            style = HandwritingTypography.labelMedium,
+            color = accent
+        )
+
+        // Cloud model (switched on in Settings > Voice transcription): shown with every other option.
+        val cloudProblem = remember { com.mucephei.app.ai.CloudTranscription.problem(context) }
+        if (com.mucephei.app.ai.CloudTranscription.enabled(context)) {
+            val cloudEngine = com.mucephei.app.ai.CloudTranscription.engine(context)
+            GlassSection(
+                title = "Cloud model",
+                icon = Icons.Rounded.Mic,
+                description = if (cloudProblem == null) "${cloudEngine.label} transcribes the recording. The audio is sent to that provider."
+                else cloudProblem
             ) {
-                Icon(
-                    imageVector = Icons.Default.RecordVoiceOver,
-                    contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(36.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Transcribe Attached Audio",
-                    style = HandwritingTypography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = mediaItem.metadata.title ?: mediaItem.metadata.fileName ?: "audio_attachment.m4a",
-                    style = HandwritingTypography.labelMedium,
-                    color = primaryColor,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = statusText,
-                    style = HandwritingTypography.labelSmall,
-                    color = primaryColor.copy(alpha = 0.8f),
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (!savedTranscript.isNullOrBlank()) {
-                    // Instant 1-tap insertion of saved transcript
-                    Text(
-                        text = "Saved transcript found for this audio note:",
-                        style = HandwritingTypography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            onTextSegment(savedTranscript)
-                            onDismiss()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(imageVector = Icons.Default.Done, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Insert Saved Transcript", style = HandwritingTypography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                } else if (whisperEngine != null) {
-                    Button(
-                        onClick = {
-                            coroutineScope.launch {
-                                statusText = "Transcribing with Whisper.cpp (AI)..."
-                                try {
-                                    val audioUri = if (mediaItem.uri.startsWith("/")) {
-                                        Uri.fromFile(File(mediaItem.uri))
-                                    } else {
-                                        Uri.parse(mediaItem.uri)
-                                    }
-                                    val floats = AudioUtils.decodeAudioToFloatArray(context, audioUri)
-                                    val text = whisperEngine.transcribeAudio(floats)
-                                    if (text.isNotBlank()) {
-                                        onTextSegment(text)
-                                        onDismiss()
-                                    } else {
-                                        statusText = "Whisper transcription returned empty."
-                                    }
-                                } catch (e: Exception) {
-                                    statusText = "Error: ${e.localizedMessage}"
-                                    e.printStackTrace()
-                                }
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(imageVector = Icons.Default.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Transcribe with Whisper.cpp (AI)", style = HandwritingTypography.titleMedium, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                } else {
-                    // Audio Playback Controller Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = if (isPlaying) "Playing audio recording..." else "Audio paused",
-                            style = HandwritingTypography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        )
-                        IconButton(onClick = { togglePlayPause() }) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = primaryColor,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    if (isDictating) {
-                        // Embed live VoiceTranscribeWidget
-                        VoiceTranscribeWidget(
-                            onTextSegment = { segment ->
-                                onTextSegment(segment)
-                            },
-                            onTranscriptionComplete = {
-                                isDictating = false
-                            },
-                            onCancel = {
-                                isDictating = false
-                            },
-                        )
-                    } else {
-                        Button(
-                            onClick = { isDictating = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.15f), contentColor = primaryColor),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(imageVector = Icons.Default.Mic, contentDescription = null, tint = primaryColor)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Start Live Voice Dictation", style = HandwritingTypography.titleMedium, color = primaryColor)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryColor.copy(alpha = 0.2f), contentColor = primaryColor),
-                    shape = RoundedCornerShape(12.dp),
+                GlassButton(
+                    text = "Transcribe with ${cloudEngine.label}",
+                    icon = Icons.Rounded.Mic,
+                    filled = true,
                     modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (cloudProblem != null) {
+                            statusText = cloudProblem
+                        } else coroutineScope.launch {
+                            statusText = "Preparing the audio\u2026"
+                            try {
+                                val audioUri = if (mediaItem.uri.startsWith("/")) Uri.fromFile(File(mediaItem.uri)) else Uri.parse(mediaItem.uri)
+                                val floats = withContext(kotlinx.coroutines.Dispatchers.IO) { AudioUtils.decodeAudioToFloatArray(context, audioUri) }
+                                val text = com.mucephei.app.ai.CloudTranscription.transcribe(context, floats) { done, total ->
+                                    statusText = "Transcribing with ${cloudEngine.label}\u2026 (${(done + 1).coerceAtMost(total)}/$total)"
+                                }
+                                if (text.isNotBlank()) {
+                                    onTextSegment(text)
+                                    onDismiss()
+                                } else {
+                                    statusText = "The cloud model returned no text."
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                statusText = "Error: ${e.localizedMessage}"
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        if (!savedTranscript.isNullOrBlank()) {
+            // Instant 1-tap insertion of the transcript saved while recording
+            GlassSection(
+                title = "Saved transcript",
+                icon = Icons.Rounded.Done,
+                description = "Found with this audio note."
+            ) {
+                Text(
+                    text = savedTranscript,
+                    style = HandwritingTypography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                    maxLines = 8,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                GlassButton(
+                    text = "Insert saved transcript",
+                    icon = Icons.Rounded.Done,
+                    filled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onTextSegment(savedTranscript)
+                        onDismiss()
+                    }
+                )
+            }
+        } else {
+            GlassSection(
+                title = "Listen",
+                icon = Icons.Rounded.PlayArrow,
+                description = "Play the recording, and dictate what you hear."
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                 ) {
-                    Text("Close", style = HandwritingTypography.titleMedium, color = primaryColor)
+                    IconButton(onClick = { togglePlayPause() }) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = accent,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Text(
+                        text = if (isPlaying) "Playing the recording..." else "Paused",
+                        style = HandwritingTypography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    )
+                }
+                if (isDictating) {
+                    VoiceTranscribeWidget(
+                        onTextSegment = { segment -> onTextSegment(segment) },
+                        onTranscriptionComplete = { isDictating = false },
+                        onCancel = { isDictating = false },
+                    )
+                } else {
+                    GlassButton(
+                        text = "Start live voice dictation",
+                        icon = Icons.Rounded.Mic,
+                        tint = accent2,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { isDictating = true }
+                    )
                 }
             }
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AttachedAudioTranscribeDialogPreview() {
+    AttachedAudioTranscribeDialog(
+        mediaItem = MediaItem(
+            type = com.mucephei.app.data.model.MediaItemType.AUDIO,
+            uri = ""
+        ),
+        onTextSegment = {},
+        onDismiss = {}
+    )
+}
+

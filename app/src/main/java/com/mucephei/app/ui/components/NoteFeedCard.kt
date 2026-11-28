@@ -1,5 +1,7 @@
 package com.mucephei.app.ui.components
 
+import com.mucephei.app.data.model.MediaItem
+import com.mucephei.app.theme.glassPill
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -22,12 +24,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddReaction
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.rounded.AddReaction
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -59,6 +67,10 @@ import com.mucephei.app.data.model.OffsetPosition
 import com.mucephei.app.data.model.StickerType
 import com.mucephei.app.theme.HandwritingTypography
 import com.mucephei.app.theme.PaletteEngine
+import com.mucephei.app.theme.LocalGlassTheme
+import com.mucephei.app.data.model.tagList
+import com.mucephei.app.util.checklistProgress
+import com.mucephei.app.theme.glassCard
 import com.mucephei.app.theme.sketchyBorder
 import com.mucephei.app.util.openDocumentOrMedia
 
@@ -99,6 +111,7 @@ fun NoteFeedCard(
     note: Note,
     isSelected: Boolean = false,
     isMultiSelectMode: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit,
     onToggleSelect: () -> Unit = {},
     onReactNote: (StickerType, OffsetPosition) -> Unit,
@@ -108,10 +121,19 @@ fun NoteFeedCard(
     onShare: () -> Unit,
     onCopyContent: () -> Unit,
     onSelectMultiple: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onBodyChange: ((String) -> Unit)? = null,
+    onAnalyze: (() -> Unit)? = null,
+    onTagClick: ((String) -> Unit)? = null,
+    onPhotoClick: ((MediaItem) -> Unit)? = null,
+    onVideoClick: ((MediaItem) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showReactionPicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val glass = LocalGlassTheme.current
+    val cardCorner = if (glass.enabled) glass.cardCornerRadius else 16.dp
+    val cardShape = RoundedCornerShape(cardCorner)
 
     val themeColors = note.theme
     val cardBg = if (themeColors != null) PaletteEngine.hexToColor(themeColors.surfaceColorHex) else MaterialTheme.colorScheme.surface
@@ -127,13 +149,23 @@ fun NoteFeedCard(
             .fillMaxWidth()
             .then(
                 if (isSelected) {
-                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, cardShape)
                 } else {
                     Modifier
                 }
             )
-            .sketchyBorder(color = accentColor.copy(alpha = if (isSelected) 0.8f else 0.30f), strokeWidth = if (isSelected) 2.dp else 1.dp, cornerRadius = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (glass.enabled) {
+                    Modifier.glassCard(
+                        cornerRadius = cardCorner,
+                        emphasis = if (isSelected) 1.6f else 1f,
+                        tint = if (themeColors != null) accentColor else null
+                    )
+                } else {
+                    Modifier.sketchyBorder(color = accentColor.copy(alpha = if (isSelected) 0.8f else 0.30f), strokeWidth = if (isSelected) 2.dp else 1.dp, cornerRadius = 16.dp)
+                }
+            )
+            .clip(cardShape)
             .combinedClickable(
                 onClick = {
                     if (isMultiSelectMode) {
@@ -151,8 +183,8 @@ fun NoteFeedCard(
                     onFavoriteToggled(!note.isFavorite)
                 }
             ),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        shape = RoundedCornerShape(16.dp)
+        colors = CardDefaults.cardColors(containerColor = if (glass.enabled) Color.Transparent else cardBg),
+        shape = cardShape
     ) {
         Box(
             modifier = Modifier
@@ -183,7 +215,7 @@ fun NoteFeedCard(
                         if (note.isFavorite) {
                             BadgeBox(accentColor = accentColor) {
                                 Icon(
-                                    Icons.Default.Favorite,
+                                    Icons.Rounded.Favorite,
                                     contentDescription = null,
                                     tint = accentColor,
                                     modifier = Modifier.size(14.dp)
@@ -193,7 +225,7 @@ fun NoteFeedCard(
                         if (note.isPinned) {
                             BadgeBox(accentColor = accentColor) {
                                 Icon(
-                                    imageVector = Icons.Default.PushPin,
+                                    imageVector = Icons.Rounded.PushPin,
                                     contentDescription = "Pinned",
                                     tint = accentColor,
                                     modifier = Modifier.size(14.dp)
@@ -212,16 +244,36 @@ fun NoteFeedCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                val checklist = remember(note.bodyText) { checklistProgress(note.bodyText) }
+                Text(
+                    text = android.text.format.DateFormat.format("MMMM d, yyyy", note.updatedAt).toString() +
+                        if (checklist.total > 0) "  \u00B7  ${checklist.completed}/${checklist.total}" else "",
+                    style = HandwritingTypography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+
+                val cardTags = note.tagList
+                if (cardTags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TagChipsRow(
+                        tags = cardTags,
+                        accent = accentColor,
+                        onTagClick = if (isMultiSelectMode) null else onTagClick
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Body text
                 if (note.bodyText.isNotBlank()) {
-                    Text(
-                        text = note.bodyText,
-                        style = HandwritingTypography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Unspecified,
-                        modifier = Modifier.fillMaxWidth()
+                    NoteBodyPreview(
+                        body = note.bodyText,
+                        textStyle = HandwritingTypography.bodyMedium,
+                        textColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        accent = accentColor,
+                        onBodyChange = if (isMultiSelectMode) null else onBodyChange,
+                        maxLines = 7,
+                        maxChars = 420
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -238,92 +290,32 @@ fun NoteFeedCard(
                 }
 
                 videoMedia.forEach { videoItem ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.8f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!videoItem.metadata.thumbnailUri.isNullOrBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(videoItem.metadata.thumbnailUri)
-                                    .crossfade(true)
-                                    .size(400, 400)
-                                    .build(),
-                                contentDescription = "Video Thumbnail",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayCircle,
-                                contentDescription = "Play Video",
-                                tint = Color.White,
-                                modifier = Modifier.size(48.dp)
-                            )
-                        }
-                    }
+                    VideoTile(
+                        video = videoItem,
+                        onVideoClick = if (isMultiSelectMode) null else onVideoClick,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
 
-                photoMedia.forEach { photoItem ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(160.dp)
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(photoItem.uri)
-                                .crossfade(true)
-                                .size(400, 400)
-                                .build(),
-                            contentDescription = "Photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                if (photoMedia.isNotEmpty()) {
+                    PhotoStrip(
+                        photos = photoMedia,
+                        grid = compact,
+                        onPhotoClick = if (isMultiSelectMode) null else onPhotoClick,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
 
                 docMedia.forEach { docItem ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(accentColor.copy(alpha = 0.08f))
-                            .clickable {
-                                openDocumentOrMedia(context, docItem)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = "Document",
-                            tint = accentColor,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = docItem.metadata.fileName ?: docItem.metadata.title ?: "Document File",
-                            style = HandwritingTypography.labelMedium,
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    GlassFileChip(
+                        item = docItem,
+                        accent = accentColor,
+                        compact = true,
+                        onClick = {
+                            if (!isMultiSelectMode) openDocumentOrMedia(context, docItem)
+                        },
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
 
                 if (showReactionPicker) {
@@ -371,7 +363,7 @@ fun NoteFeedCard(
                                     .background(accentColor.copy(alpha = 0.12f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
-                                Icon(Icons.Default.Public,
+                                Icon(Icons.Rounded.Public,
                                     contentDescription = null,
                                     tint = accentColor.copy(alpha = 0.8f),
                                     modifier = Modifier.size(16.dp)
@@ -384,7 +376,7 @@ fun NoteFeedCard(
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AddReaction,
+                                imageVector = Icons.Rounded.AddReaction,
                                 contentDescription = "Add Reaction",
                                 tint = accentColor.copy(alpha = 0.8f),
                                 modifier = Modifier.size(16.dp)
@@ -410,14 +402,59 @@ fun NoteFeedCard(
                         }
                     }
 
-                    Text(
-                        text = android.text.format.DateFormat.format("MMM dd, yyyy • HH:mm", note.updatedAt).toString(),
-                        style = HandwritingTypography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
+                    if (!compact && !isMultiSelectMode) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CardActionIcon(Icons.Rounded.Edit, "Edit note", accentColor, onClick)
+                            if (onAnalyze != null) {
+                                CardActionIcon(Icons.Rounded.AutoFixHigh, "Analyze with Haven", accentColor, onAnalyze)
+                            }
+                            CardActionIcon(Icons.Rounded.IosShare, "Share note", accentColor, onShare)
+                            CardActionIcon(Icons.Rounded.Delete, "Delete note", accentColor) { showDeleteConfirm = true }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        GlassConfirmDialog(
+            title = "Delete note?",
+            message = if (note.title.isBlank()) "This note will be removed." else "\"${note.title}\" will be removed.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete()
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+}
+
+@Composable
+private fun CardActionIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(accentColor.copy(alpha = 0.18f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = accentColor,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -429,23 +466,41 @@ fun ThemedActionButton(
     tint: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = containerColor,
-        modifier = Modifier
-            .size(36.dp)
-    ) {
+    val glass = LocalGlassTheme.current
+    if (glass.enabled) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .size(40.dp)
+                .glassPill(cornerRadius = 20.dp, emphasis = 0.45f, tint = tint)
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = containerColor,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -489,3 +544,12 @@ fun BadgeBox(
         content()
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun BadgeBoxPreview() {
+    BadgeBox(accentColor = Color.Cyan) {
+        Text("Badge")
+    }
+}
+

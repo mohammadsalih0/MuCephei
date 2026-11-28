@@ -1,5 +1,12 @@
 package com.mucephei.app.ui.components
 
+import com.mucephei.app.util.inlineImageId
+import com.mucephei.app.data.model.MediaItem
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -10,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +49,8 @@ sealed interface MarkdownBlock {
     data class CodeBlock(val language: String, val code: String) : MarkdownBlock
     data class Blockquote(val text: String) : MarkdownBlock
     object Divider : MarkdownBlock
+    /** An image placed in the text (see InlineImageTokens). Drawn only where the note's media list is known. */
+    data class InlineImage(val mediaId: String) : MarkdownBlock
 }
 
 private val COMBINED_INLINE_REGEX = Regex(
@@ -215,6 +224,13 @@ fun parseMarkdownBlocks(text: String): List<MarkdownBlock> {
             continue
         }
 
+        val imageId = inlineImageId(line)
+        if (imageId != null) {
+            flushParagraph()
+            blocks.add(MarkdownBlock.InlineImage(imageId))
+            continue
+        }
+
         if (dividerRegex.matches(line)) {
             flushParagraph()
             blocks.add(MarkdownBlock.Divider)
@@ -302,7 +318,10 @@ fun MarkdownText(
     codeBgColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
     codeTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     linkColor: Color = MaterialTheme.colorScheme.primary,
-    selectable: Boolean = false
+    selectable: Boolean = false,
+    /** The note's attachments: lets inline-image lines show their picture. Without it they are simply hidden. */
+    media: List<MediaItem> = emptyList(),
+    onImageClick: ((MediaItem) -> Unit)? = null
 ) {
     val blocks = remember(text) { parseMarkdownBlocks(text) }
     val context = LocalContext.current
@@ -322,14 +341,14 @@ fun MarkdownText(
                     )
                     if (selectable) {
                         SelectionContainer {
-                            Text(
+                            MdText(
                                 text = annotated,
                                 style = style,
                                 color = color
                             )
                         }
                     } else {
-                        Text(
+                        MdText(
                             text = annotated,
                             style = style,
                             color = color
@@ -351,7 +370,7 @@ fun MarkdownText(
                         codeTextColor = codeTextColor,
                         linkColor = linkColor
                     )
-                    Text(
+                    MdText(
                         text = annotated,
                         style = headerStyle,
                         color = MaterialTheme.colorScheme.primary,
@@ -379,7 +398,7 @@ fun MarkdownText(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(end = 6.dp)
                         )
-                        Text(
+                        MdText(
                             text = annotated,
                             style = style,
                             color = color,
@@ -419,7 +438,7 @@ fun MarkdownText(
                                         modifier = Modifier.size(24.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.ContentCopy,
+                                            imageVector = Icons.Rounded.ContentCopy,
                                             contentDescription = "Copy code",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
@@ -428,8 +447,9 @@ fun MarkdownText(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                             }
+                            val codeScroll = rememberScrollState()
                             Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                                modifier = Modifier.blockCapsuleSwipe(codeScroll).horizontalScroll(codeScroll)
                             ) {
                                 Text(
                                     text = block.code,
@@ -468,10 +488,26 @@ fun MarkdownText(
                                 )
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
+                        MdText(
                             text = annotated,
                             style = style.copy(fontStyle = FontStyle.Italic),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                is MarkdownBlock.InlineImage -> {
+                    val item = media.firstOrNull { it.id == block.mediaId }
+                    if (item != null) {
+                        AsyncImage(
+                            model = rememberThumbModel(item.uri, 1080),
+                            contentDescription = item.metadata.title ?: "Image",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 420.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .then(if (onImageClick != null) Modifier.clickable { onImageClick(item) } else Modifier)
                         )
                     }
                 }
@@ -485,4 +521,30 @@ fun MarkdownText(
             }
         }
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MarkdownTextPreview() {
+    MarkdownText(text = "Hello markdown")
+}
+
+
+
+/** Markdown text whose [label](url) links open in Oasis (or the system browser without one). */
+@Composable
+private fun MdText(
+    text: AnnotatedString,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        onTextLayout = { layout = it },
+        modifier = modifier.linkTapDetector(text) { layout }
+    )
 }

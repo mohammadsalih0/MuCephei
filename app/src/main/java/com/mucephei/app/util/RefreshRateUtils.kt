@@ -65,3 +65,10 @@ fun Modifier.preferredHighestRefreshRate(): Modifier = composed {
     }
     this
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RememberHighestRefreshRatePreview() {
+    rememberHighestRefreshRate()
+}
+
