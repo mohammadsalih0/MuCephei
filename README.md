@@ -1,105 +1,136 @@
-# Mu Cephei
+# ✨ Mu Cephei
 
-A serene, local-first nostalgic diary application and academic research suite for Android, crafted with 100% Jetpack Compose and Material 3. Inspired by Herschel's Garnet Star, **Mu Cephei** provides a calm and intimate notebook experience enriched with hybrid AI (on-device LLM and remote providers), a safety filter layer, encrypted V2.9 backups, WebRTC internet sync and P2P mesh synchronization, and an advanced academic web browser.
+A serene, local-first diary and research notebook for Android, built entirely with Jetpack Compose and Material 3. Inspired by Herschel's Garnet Star, **Mu Cephei** pairs a calm, intimate notebook with on-device AI, optional remote AI providers, a built-in browser, encrypted backups, and phone-to-phone sync, all under a frosted-glass theme engine with animated scenery.
 
----
-
-## Key Features
-
-### Serene Journaling & Feed Layouts
-- **Handwritten Aesthetic**: Notebook interface with standard typography and customizable text scaling.
-- **List & Grid View Modes**: Toggle seamlessly between multi-column grid layouts and detailed single-column list feeds.
-- **Enhanced Notes & Organization**: Organize entries with tags, folders, location metadata, source app chips, and checklists.
-- **Instant Search & Reaction Filtering**: Filter entries by keyword search or sticker reaction categories.
-- **Favorites & Multi-Select**: Pin cherished memories and manage entries in batch.
-- **Drag-and-Drop & Sketch Pad**: Reorder entries easily and sketch ideas with built-in sync.
-
-### Hybrid AI Companion & Web Search
-- **Remote & On-Device AI**: Connect your own remote provider and API key (Gemini, xAI, custom servers) encrypted with hardware-backed Android Keystore (AES-GCM), alongside local model execution.
-- **Ask AI Chat Sheet**: Interactive chat UI with persisted history, note-level AI actions, and a brainstorm dialog.
-- **Web Search Integration**: AI web search via DuckDuckGo Lite, Searx, or Bing/Google RSS with article text extraction (jsoup) and smart context retrieval (`ContextRetriever`).
-- **Image Generation & Personalization**: Text-to-image generation via configured remote providers and dedicated AI personalization settings.
-- **Cloud Transcription**: Voice transcription alongside existing local audio features.
-
-### Safety Layer
-- **AdultHostFilter**: Blocks adult sites in the Oasis browser and AI web fetcher using built-in lists, weekly-refreshed StevenBlack hosts lists, and custom domains.
-- **ImagePromptGuard**: On-device prompt filter for image generation that handles obfuscation like letter swaps and spacing, blocking explicit terms and minors.
-
-### Oasis Browser & Research Hub
-- **Advanced Browsing**: Tab strip, floating panels, floating action button (FAB), Ask-AI button, find bar, and desktop user-agent mode.
-- **Academic Speed Dial**: Quick access to leading academic search engines and preprint repositories.
-- **Robust Web Support**: External-app intents with fallbacks, error pages, and image-under-finger handling powered by `androidx.webkit` and `jsoup`.
-
-### Theming & Glass Engine
-- **Expanded Scene Themes**: ~17 scene-based themes including Desert Dawn, Winter, Twilight, Starry Night, Sunrise, Sunset, Dusk, Blue Hour, Daylight, Night, Oasis, Spring, Canyon, Aurora, Towering Sands, Fireflies, Farmhouse, and custom-image palettes.
-- **Glassmorphism Engine**: Powered by `GlassTheme`, `GlassKit`, `SceneryMotion`, and `DayThemes` for frosted transparency across surfaces.
-- **Garnet Star Explorer**: Animated living portrait and explorer of Mu Cephei.
-- **Dynamic Launcher Icon**: Adapts to system and theme styles.
-
-### Multimodal Memory Attachments
-- **Voice Recording & Live Transcription**: Voice recorder widget and real-time speech-to-text transcription via Android SpeechRecognizer.
-- **Media & Lightbox Viewer**: Camera capture, downsampled thumbnails, interactive video playback, and full-screen image lightbox with pinch-to-zoom.
-- **Photo Strip & Inline Images**: Rich visual attachment layouts within notes.
-
-### Rebuilt Sync, Backup & Crash Recovery
-- **WebRTC Internet Sync**: Phone-to-phone sync over WebRTC hole punching (public STUN, DTLS, no central server) with QR and text invites.
-- **P2P Mesh Discovery**: Local peer discovery with multicast permission support.
-- **V2.9 Backup Engine**: Comprehensive encrypted backup covering all database tables, preferences, attachments, drawings, voice notes, and Oasis cookies/logins in a password-protected vault.
-- **CrashGuard**: Detects unclean exits and offers recovery.
-
-### Onboarding & Updates
-- **First-Run Intro Walkthrough**: Animated story-style walkthrough with sounds, skip buttons, and swipe tutorials.
-- **Advanced Updater**: ETag caching, resumable downloads, SHA-256 verification, forced updates, and snoozing.
+The app is organised as a three-page pager: **Capsule** (your notes), **Haven** (your AI companion), and **Oasis** (your browser).
 
 ---
 
-## Architecture & Tech Stack
+## 🌸 Key Features
+
+### 📖 Capsule: Notes & Journaling
+- **Feed layouts**: switch between grid and list views, with draft/done tracking and status filters.
+- **Organisation**: tags, folders, optional location, and a record of the source app a note came from.
+- **Checklists**: dedicated checklist views and utilities.
+- **Search & reactions**: filter by keyword or by reaction (emotion and sticker categories).
+- **Favorites, multi-select, and drag-and-drop** for managing entries in batch.
+- **Share to Mu Cephei**: an inbox that receives text and files shared from other apps.
+- **Markdown**: rendering and editing helpers, plus inline images inside notes.
+
+### 🎙️ Attachments & Creativity
+- **Voice memos** with a waveform recorder and inline micro-player.
+- **Voice transcription**: on-device or via a cloud provider.
+- **Photos & video**: camera capture, a glass photo viewer, a photo strip, and an in-app video player.
+- **Sketch pad** with live sync, plus a collaborative canvas and sticker overlay.
+- **Files**: embedded PDFs and documents that open with the system intent.
+
+### 🤖 Haven: AI Companion
+- **On-device inference** with full privacy, using **MediaPipe** (`.bin`, `.task`, `.litertlm`), **ExecuTorch** (`.pte`), and **Llama.cpp** (`.gguf`).
+- **Remote AI (optional)**: connect your own API key for Anthropic, Google Gemini, Mistral, xAI (Grok), DeepSeek, Groq, OpenRouter, Perplexity, or any OpenAI-compatible custom endpoint. Keys are encrypted with a hardware-backed Android Keystore (AES-GCM).
+- **Ask AI**: a chat sheet with saved history and optional web search.
+- **Note AI actions**: summarize, explain, define, and analyze directly from a note, plus a brainstorm dialog.
+- **Smart context**: a retriever picks only the relevant passages of a note or web page, so small on-device models stay within their context window.
+- **Web search for AI**: DuckDuckGo Lite, a self-hosted Searx instance, or Bing/Google news feeds, with article text extraction.
+- **Image generation**: text-to-image through your configured remote provider (where it supports drawing).
+- **Personalization**: tune how the assistant responds to you.
+- **Model manager**: scan, import, and switch models from `Downloads/Mu Cephei/Models` or internal storage.
+
+> Models from OpenAI (including Whisper) are intentionally not supported.
+
+### 🌐 Oasis: Browser & Model Hub
+- **Multi-tab browsing** with a tab strip, floating panels, and persistent state.
+- **Academic speed dial** for quick access to scholarly search engines and repositories.
+- **Find-in-page**, desktop-site mode, pull-to-refresh, and edge-swipe back/forward navigation.
+- **Ask AI button** to query a page without leaving it.
+- **Smart link handling** with external-app intents and fallbacks, and friendly error pages.
+- **Direct model downloads** (`.gguf`, `.task`, `.bin`, `.litertlm`, `.pte`) into your model folder.
+- **Privacy controls** for history, cookies, cache, saved logins, and download logs.
+- **Adult-site blocking** in the browser and the AI web fetcher, using a built-in list, a weekly-refreshed public list, and your own custom domains.
+
+### 🎨 Themes & Glass Engine
+- **About 17 scene-based themes**, each a full scene (sky, light, silhouettes) under frosted glass: Desert Dawn, Winter, Twilight Gradient, Starry Night, Sunrise, Sunset, Dusk, Blue Hour, Daylight, Night, Oasis (default), Spring, Canyon, Aurora, Towering Sands, Fireflies, and Farmhouse.
+- **Custom image themes**: extract a palette from your own wallpaper, with adjustable blur and overlay.
+- **Animated scenery** and a Garnet Star animation and explorer.
+- **Auto-night mode** and edge-to-edge system bars.
+- **Dynamic launcher icon**.
+- Older theme names from previous versions migrate automatically to the closest current theme.
+
+### 🔒 Backup, Sync & Reliability
+- **Backup format V2.9**: includes every database table, all preferences, attachments, drawings, voice notes, wallpapers, Ask AI history, and Oasis browser data. API keys can be included in a vault protected by a six-character password. Restores are verified, snapshot the current state first, and write the database in a single all-or-nothing transaction.
+- **Encrypted backups**: AES-256-GCM with password-derived keys.
+- **Local P2P sync**: direct device-to-device reconciliation over your network using a room code or QR pairing, with automatic discovery.
+- **Internet sync**: phone-to-phone over a WebRTC data channel (hole punching with public STUN servers, DTLS-encrypted). Phones exchange small sealed invites via QR, photo, or text, so no server of ours is involved. The existing end-to-end AES-GCM sync engine runs on top. *Best effort: strict NATs (common on mobile data) can block direct connections, and there is no relay.*
+- **OpenVPN integration**: import `.ovpn` profiles for private tunnels.
+- **Crash recovery**: detects unclean exits and offers recovery, while ignoring normal swipe-aways.
+- **In-app updates**: cached version checks, resumable downloads, SHA-256 verification, and an APK version check before install. Supports snoozing and forced updates.
+
+### 👋 Onboarding
+An animated, tap-through intro (with sound) walks through Capsule, Haven, and Oasis, asks a few questions about each, and teaches the swipe gestures. Every step can be skipped.
+
+---
+
+## 🛠️ Architecture & Tech Stack
 
 | Component | Technology |
 | :--- | :--- |
-| **Language** | Kotlin 2.x |
-| **UI Framework** | Jetpack Compose, Material 3, 3-Page Horizontal Pager (`Capsule`, `Haven`, `Oasis`) |
-| **AI & LLM Runtimes** | MediaPipe Tasks GenAI, Remote AI Providers (Gemini, xAI, Custom), Android Keystore |
-| **Database** | Room Database v3 (SQLite with WAL mode & Coroutine Flows) |
-| **Networking & Sync** | WebRTC, Sockets, OpenVPN, ZXing (QR), jsoup, `androidx.webkit` |
-| **Cryptography** | AES-256-GCM, PBKDF2 Key Derivation, Hardware-backed Android Keystore |
-| **Min SDK** | 26 (Android 8.0 Oreo) |
-| **Target SDK** | 36 (Android 15+) |
+| **Language** | Kotlin |
+| **UI** | Jetpack Compose, Material 3, 3-page pager (`Capsule`, `Haven`, `Oasis`), custom glass UI kit |
+| **On-device AI** | MediaPipe Tasks GenAI, ExecuTorch, Llama.cpp (GGUF) |
+| **Remote AI** | HTTPS streaming to provider APIs; keys stored via Android Keystore (AES-GCM) |
+| **Web search & extraction** | DuckDuckGo Lite, Searx, Bing/Google RSS, jsoup |
+| **Database** | Room (schema version 3) with Coroutine Flows |
+| **Media** | Coil (with SVG support), Media3 ExoPlayer, Palette |
+| **Browser** | Android WebView, `androidx.webkit`, SwipeRefreshLayout |
+| **Sync** | Java sockets, WebRTC (`webrtc-sdk`), ZXing (QR), Gson, OpenVPN config parser |
+| **Cryptography** | AES-256-GCM, PBKDF2, DTLS (WebRTC) |
+| **Min SDK** | 26 (Android 8.0) |
+| **Target SDK** | 36 |
+| **Compile SDK** | 37 |
+| **ABIs** | `arm64-v8a` by default; add `-PallAbis` for `armeabi-v7a` and `x86_64` |
+
+**Source layout** (`com.mucephei.app`): `ai/` (engines, remote AI, web search, retrieval), `safety/` (host and prompt filters), `sync/` (P2P, internet link, backup, crash guard), `theme/` (glass engine, scenery, palettes), `ui/` (screens, components, intro, dialogs), `data/` (Room, models, repository), `update/`, `util/`.
 
 ---
 
-## Build & Setup Instructions
+## 🚀 Build & Setup
 
 ### Prerequisites
-- Android Studio Jellyfish / Ladybug or newer
-- JDK 17+
-- Android SDK API Level 36
+- **Android Studio**: latest stable
+- **JDK**: 17+
+- **Android SDK**: API 37 (compile) and the NDK/CMake components for native libraries
 
-### Building the Project
+### Build
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/mohammadsalih0/MuCephei.git
-   cd MuCephei
-   ```
+```bash
+git clone https://github.com/mohammadsalih0/MuCephei.git
+cd MuCephei
 
-2. **Build Debug APK**:
-   ```bash
-   ./gradlew assembleDebug
-   ```
+# Debug APK (arm64-v8a only)
+./gradlew assembleDebug
 
-3. **Install on connected device**:
-   ```bash
-   ./gradlew installDebug
-   ```
+# Include every ABI (emulators, 32-bit phones)
+./gradlew assembleDebug -PallAbis
 
-4. **Run Unit Tests**:
-   ```bash
-   ./gradlew test
-   ```
+# Install on a connected device
+./gradlew installDebug
+```
+
+Release builds are signed using `SIGNING_STORE_FILE`, `KEY_STORE_PASSWORD`, `ALIAS`, and `KEY_PASSWORD` (environment variables) or `signing.*` entries in `local.properties`. Releases are built and published by GitHub Actions when a version tag is pushed.
+
+### Releasing
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` **and** `version.json`.
+2. Write the changelog in the `changelog` field of `version.json`; CI uses it for the GitHub Release notes.
+3. Push a tag, e.g. `git tag v2.2 && git push origin v2.2`.
 
 ---
 
-## License
+## ⚠️ Notes & Limitations
+- Internet sync is best effort and may not connect on some mobile networks.
+- The adult-site filter and image-prompt guard are first lines of defence, not guarantees.
+- Remote AI features send your prompts to the provider you choose; on-device models never leave your phone.
+
+---
+
+## 📜 License
 
 Distributed under the **Apache License 2.0**. See `LICENSE` for details.
