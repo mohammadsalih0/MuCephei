@@ -1,12 +1,16 @@
 # ✨ Mu Cephei
 
-A serene, local-first diary and research notebook for Android, built entirely with Jetpack Compose and Material 3. Inspired by Herschel's Garnet Star, **Mu Cephei** pairs a calm, intimate notebook with on-device AI, optional remote AI providers, a built-in browser, encrypted backups, and phone-to-phone sync, all under a frosted-glass theme engine with animated scenery.
+A serene, local-first diary and research notebook for Android, built entirely with Jetpack Compose and Material 3. Inspired by Herschel's Garnet Star, **Mu Cephei** pairs a calm, intimate notebook with on-device AI, optional remote AI providers, a built-in browser, encrypted backups, and phone-to-phone sync, all under a frosted-glass theme engine with animated scenery. The app is organised as a three-page pager: **Capsule** (your notes), **Haven** (your AI companion), and **Oasis** (your browser).
 
-The app is organised as a three-page pager: **Capsule** (your notes), **Haven** (your AI companion), and **Oasis** (your browser).
+<img width="2400" height="1500" alt="All three" src="https://github.com/user-attachments/assets/c27abe8b-368c-4d9f-b442-e158250a7c17" />
+
 
 ---
 
 ## 🌸 Key Features
+
+<img width="1080" height="1920" alt="Mockup 1" src="https://github.com/user-attachments/assets/eda408c7-a5a7-420b-b429-46815693a47c" />
+
 
 ### 📖 Capsule: Notes & Journaling
 - **Feed layouts**: switch between grid and list views, with draft/done tracking and status filters.
@@ -24,6 +28,8 @@ The app is organised as a three-page pager: **Capsule** (your notes), **Haven** 
 - **Sketch pad** with live sync, plus a collaborative canvas and sticker overlay.
 - **Files**: embedded PDFs and documents that open with the system intent.
 
+<img width="1080" height="1920" alt="Mockup 3" src="https://github.com/user-attachments/assets/6a854b36-3351-48f1-a9f6-09c8e4ac086b" />
+
 ### 🤖 Haven: AI Companion
 - **On-device inference** with full privacy, using **MediaPipe** (`.bin`, `.task`, `.litertlm`), **ExecuTorch** (`.pte`), and **Llama.cpp** (`.gguf`).
 - **Remote AI (optional)**: connect your own API key for Anthropic, Google Gemini, Mistral, xAI (Grok), DeepSeek, Groq, OpenRouter, Perplexity, or any OpenAI-compatible custom endpoint. Keys are encrypted with a hardware-backed Android Keystore (AES-GCM).
@@ -36,6 +42,9 @@ The app is organised as a three-page pager: **Capsule** (your notes), **Haven** 
 - **Model manager**: scan, import, and switch models from `Downloads/Mu Cephei/Models` or internal storage.
 
 > Models from OpenAI (including Whisper) are intentionally not supported.
+
+<img width="1080" height="1920" alt="Mockup 2" src="https://github.com/user-attachments/assets/1890a28e-999e-4241-a09c-9b16c76a9e3b" />
+
 
 ### 🌐 Oasis: Browser & Model Hub
 - **Multi-tab browsing** with a tab strip, floating panels, and persistent state.
