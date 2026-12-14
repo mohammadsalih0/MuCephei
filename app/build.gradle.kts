@@ -21,8 +21,8 @@ android {
         applicationId = "com.mucephei.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "3.0"
+        versionCode = 7
+        versionName = "3.0.1"
         vectorDrawables { useSupportLibrary = true }
 
         // Fewer ABIs = less native-library merging, stripping and packaging, and a much smaller APK.
