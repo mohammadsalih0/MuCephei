@@ -22,7 +22,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 7
-        versionName = "3.0.1"
+        versionName = "3.0.2"
         vectorDrawables { useSupportLibrary = true }
 
         // Fewer ABIs = less native-library merging, stripping and packaging, and a much smaller APK.

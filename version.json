@@ -1,8 +1,8 @@
 {
   "versionCode": 7,
-  "versionName": "3.0.1",
-  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.1/MuCephei-V3.0.1.apk",
-  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.1",
+  "versionName": "3.0.2",
+  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.2/MuCephei-V3.0.2.apk",
+  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.2",
   "sha256": "",
   "changelog": "• What's new:\n  \uD83D\uDD38New scenic theme \"Ushiro\", and nine new gradient themes.\n\uD83D\uDD38 Initial support for Cosmoscope\n\uD83D\uDD38Bug fixes and improvements.\n"
 }
