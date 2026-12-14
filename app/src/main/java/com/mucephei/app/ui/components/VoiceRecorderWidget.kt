@@ -330,3 +330,13 @@ private fun VoiceRecorderWidgetPreview() {
     VoiceRecorderWidget(onRecordingComplete = {}, onCancel = {})
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun LiveWaveformPreview() {
+    LiveWaveform(
+        levels = listOf(0.2f, 0.6f, 0.9f, 0.4f, 0.7f, 0.3f),
+        start = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        end = androidx.compose.ui.graphics.Color(0xFFE8A25C)
+    )
+}

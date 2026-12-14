@@ -35,6 +35,12 @@ val LocalLinkOpener = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /** Opens [url] in Oasis when an opener is installed, otherwise in whatever browser the system picks. */
 fun openLink(context: Context, opener: ((String) -> Unit)?, url: String) {
+    // A link into the sky atlas is not a web page. Hand it to Cosmoscope (addressed to it alone); never to a browser.
+    if (url.startsWith("cosmoscope://", ignoreCase = true)) {
+        // Android matches the scheme case-sensitively, so rebuild it in lower case.
+        com.mucephei.app.link.CosmoscopeLinks.openSky(context, Uri.parse("cosmoscope://" + url.substring("cosmoscope://".length)))
+        return
+    }
     if (opener != null) {
         opener(url)
         return
@@ -129,5 +135,15 @@ fun LinkifiedText(
         color = color,
         onTextLayout = { layout = it },
         modifier = modifier.linkTapDetector(annotated) { layout }
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun LinkifiedTextPreview() {
+    LinkifiedText(
+        text = "Preview",
+        style = androidx.compose.ui.text.TextStyle.Default,
+        color = androidx.compose.ui.graphics.Color(0xFFE8A25C)
     )
 }

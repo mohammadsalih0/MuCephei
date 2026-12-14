@@ -410,3 +410,17 @@ private fun MoreMarker(color: Color) {
         color = color.copy(alpha = 0.6f)
     )
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun NoteBodyEditorPreview() {
+    NoteBodyEditor(
+        value = androidx.compose.ui.text.input.TextFieldValue("Preview"),
+        onValueChange = {},
+        textStyle = androidx.compose.ui.text.TextStyle.Default,
+        accent = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        containerColor = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        placeholder = "Preview",
+        focusRequester = androidx.compose.ui.focus.FocusRequester()
+    )
+}

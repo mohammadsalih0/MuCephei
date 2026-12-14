@@ -163,3 +163,16 @@ fun GestureHint(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GestureHintPreview() {
+    GestureHint(
+        visible = true,
+        title = "Preview",
+        subtitle = "Preview",
+        leftLabel = "Preview",
+        rightLabel = "Preview",
+        trackLabel = "Preview"
+    )
+}

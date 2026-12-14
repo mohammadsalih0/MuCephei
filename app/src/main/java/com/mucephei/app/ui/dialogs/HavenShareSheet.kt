@@ -75,3 +75,13 @@ fun HavenShareSheet(
 }
 
 private val AutoAwesomeIcon = Icons.Rounded.AutoAwesome
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun HavenShareSheetPreview() {
+    HavenShareSheet(
+        share = HavenShare("Some shared text to work with."),
+        onChoose = {},
+        onDismiss = {}
+    )
+}

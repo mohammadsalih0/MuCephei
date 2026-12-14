@@ -770,3 +770,19 @@ private fun DrawScope.drawScene(
 
     drawPlumes(front = true)
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GarnetStarExplorerPreview() {
+    GarnetStarExplorer(
+        onClose = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ExplorerContentPreview() {
+    ExplorerContent(
+        onClose = {}
+    )
+}

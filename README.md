@@ -31,7 +31,7 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 <img width="1080" height="1920" alt="Mockup 3" src="https://github.com/user-attachments/assets/6a854b36-3351-48f1-a9f6-09c8e4ac086b" />
 
 ### 🤖 Haven: AI Companion
-- **On-device inference** with full privacy, using **MediaPipe** (`.bin`, `.task`, `.litertlm`), **ExecuTorch** (`.pte`), and **Llama.cpp** (`.gguf`).
+- **On-device inference** with full privacy, using **MediaPipe** (`.bin`, `.task`, `.litertlm`), and **Llama.cpp** (`.gguf`). ExecuTorch (`.pte`) is not wired in yet.
 - **Remote AI (optional)**: connect your own API key for Anthropic, Google Gemini, Mistral, xAI (Grok), DeepSeek, Groq, OpenRouter, Perplexity, or any OpenAI-compatible custom endpoint. Keys are encrypted with a hardware-backed Android Keystore (AES-GCM).
 - **Ask AI**: a chat sheet with saved history and optional web search.
 - **Note AI actions**: summarize, explain, define, and analyze directly from a note, plus a brainstorm dialog.
@@ -57,7 +57,7 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 - **Adult-site blocking** in the browser and the AI web fetcher, using a built-in list, a weekly-refreshed public list, and your own custom domains.
 
 ### 🎨 Themes & Glass Engine
-- **About 17 scene-based themes**, each a full scene (sky, light, silhouettes) under frosted glass: Desert Dawn, Winter, Twilight Gradient, Starry Night, Sunrise, Sunset, Dusk, Blue Hour, Daylight, Night, Oasis (default), Spring, Canyon, Aurora, Towering Sands, Fireflies, and Farmhouse.
+- **18 scene-based themes**, each a full scene (sky, light, silhouettes) under frosted glass: Desert Dawn, Winter, Twilight Gradient, Starry Night, Sunrise, Sunset, Dusk, Blue Hour, Daylight, Night, Oasis (default), Spring, Canyon, Aurora, Towering Sands, Fireflies, Farmhouse, and Ushiro.
 - **Custom image themes**: extract a palette from your own wallpaper, with adjustable blur and overlay.
 - **Animated scenery** and a Garnet Star animation and explorer.
 - **Auto-night mode** and edge-to-edge system bars.
@@ -71,7 +71,7 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 - **Internet sync**: phone-to-phone over a WebRTC data channel (hole punching with public STUN servers, DTLS-encrypted). Phones exchange small sealed invites via QR, photo, or text, so no server of ours is involved. The existing end-to-end AES-GCM sync engine runs on top. *Best effort: strict NATs (common on mobile data) can block direct connections, and there is no relay.*
 - **OpenVPN integration**: import `.ovpn` profiles for private tunnels.
 - **Crash recovery**: detects unclean exits and offers recovery, while ignoring normal swipe-aways.
-- **In-app updates**: cached version checks, resumable downloads, SHA-256 verification, and an APK version check before install. Supports snoozing and forced updates.
+- **In-app updates**: cached version checks, resumable downloads, an APK package/version check before install, and SHA-256 verification when the release's `version.json` carries a checksum (see Releasing). Supports snoozing and forced updates.
 
 ### 👋 Onboarding
 An animated, tap-through intro (with sound) walks through Capsule, Haven, and Oasis, asks a few questions about each, and teaches the swipe gestures. Every step can be skipped.
@@ -84,7 +84,7 @@ An animated, tap-through intro (with sound) walks through Capsule, Haven, and Oa
 | :--- | :--- |
 | **Language** | Kotlin |
 | **UI** | Jetpack Compose, Material 3, 3-page pager (`Capsule`, `Haven`, `Oasis`), custom glass UI kit |
-| **On-device AI** | MediaPipe Tasks GenAI, ExecuTorch, Llama.cpp (GGUF) |
+| **On-device AI** | MediaPipe Tasks GenAI, Llama.cpp (GGUF) |
 | **Remote AI** | HTTPS streaming to provider APIs; keys stored via Android Keystore (AES-GCM) |
 | **Web search & extraction** | DuckDuckGo Lite, Searx, Bing/Google RSS, jsoup |
 | **Database** | Room (schema version 3) with Coroutine Flows |
@@ -105,7 +105,7 @@ An animated, tap-through intro (with sound) walks through Capsule, Haven, and Oa
 
 ### Prerequisites
 - **Android Studio**: latest stable
-- **JDK**: 17+
+- **JDK**: 21 (the project compiles to Java 21)
 - **Android SDK**: API 37 (compile) and the NDK/CMake components for native libraries
 
 ### Build
@@ -129,7 +129,8 @@ Release builds are signed using `SIGNING_STORE_FILE`, `KEY_STORE_PASSWORD`, `ALI
 ### Releasing
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` **and** `version.json`.
 2. Write the changelog in the `changelog` field of `version.json`; CI uses it for the GitHub Release notes.
-3. Push a tag, e.g. `git tag v2.2 && git push origin v2.2`.
+3. Build the release APK, then run `scripts/stamp-release.sh path/to/MuCephei-vX.Y.apk` to write its SHA-256 into `version.json`. An empty `sha256` means the updater cannot check the download's hash.
+4. Push a tag, e.g. `git tag v3.0 && git push origin v3.0`.
 
 ---
 

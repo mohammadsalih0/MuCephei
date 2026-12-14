@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -534,4 +535,25 @@ private fun SketchAction(icon: ImageVector, label: String, enabled: Boolean, tin
     ) {
         Icon(icon, contentDescription = label, tint = tint.copy(alpha = if (enabled) 0.95f else 0.3f), modifier = Modifier.size(22.dp))
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SketchPadPreview() {
+    SketchPad(
+        state = androidx.compose.runtime.remember { SketchState() },
+        accent = androidx.compose.ui.graphics.Color(0xFFE8A25C)
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SketchActionPreview() {
+    SketchAction(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        label = "Preview",
+        enabled = true,
+        tint = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
 }

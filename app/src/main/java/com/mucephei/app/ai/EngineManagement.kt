@@ -46,6 +46,10 @@ class ExecuTorchEngine(@Suppress("UNUSED_PARAMETER") private val context: Contex
     private var module: LlamaModule? = null
     override suspend fun loadModel(modelFile: File): Unit = withContext(Dispatchers.IO) {
         unloadModel()
+        // The ExecuTorch runtime is not part of this build: LlamaModule below is a placeholder. Fail honestly instead
+        // of reporting a model as loaded and then returning nothing. Remove this line when the real runtime is wired in.
+        throw UnsupportedOperationException("ExecuTorch models (.pte) are not supported in this version of MuCephei yet.")
+        @Suppress("UNREACHABLE_CODE")
         val tokenizerPath = File(modelFile.parent, "tokenizer.bin").absolutePath
         module = LlamaModule(
             modelPath = modelFile.absolutePath,

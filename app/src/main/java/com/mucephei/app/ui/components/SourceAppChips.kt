@@ -57,3 +57,13 @@ fun SourceAppChip(pkg: String, selected: Boolean, onClick: () -> Unit, modifier:
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SourceAppChipPreview() {
+    SourceAppChip(
+        pkg = "Preview",
+        selected = true,
+        onClick = {}
+    )
+}

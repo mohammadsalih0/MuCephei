@@ -242,3 +242,11 @@ fun RemoteAiDialog(onDismiss: () -> Unit) {
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RemoteAiDialogPreview() {
+    RemoteAiDialog(
+        onDismiss = {}
+    )
+}

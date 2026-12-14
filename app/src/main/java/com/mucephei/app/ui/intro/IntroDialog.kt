@@ -566,7 +566,8 @@ private val THEME_CHOICES = listOf(
     ThemePreset.NIGHT to "Night",
     ThemePreset.AURORA to "Aurora",
     ThemePreset.FIREFLIES to "Fireflies",
-    ThemePreset.FARMHOUSE to "Farmhouse"
+    ThemePreset.FARMHOUSE to "Farmhouse",
+    ThemePreset.USHIRO to "Ushiro"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -718,4 +719,69 @@ private fun OasisSettings(onSkip: () -> Unit, onContinue: () -> Unit) {
             onCheckedChange = { if (!alreadyDefault) wantDefault = it }
         )
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun IntroDialogPreview() {
+    IntroDialog(
+        onPresetSelected = {},
+        onAutoNightModeToggled = {},
+        onFinished = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun FullScreenDialogWindowPreview() {
+    FullScreenDialogWindow()
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SettingsFramePreview() {
+    SettingsFrame(
+        title = "Preview",
+        subtitle = "Preview",
+        onSkip = {},
+        onContinue = {},
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun LabelPreview() {
+    Label(
+        text = "Preview"
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun CapsuleSettingsPreview() {
+    CapsuleSettings(
+        onPreset = {},
+        onAutoNight = {},
+        onSkip = {},
+        onContinue = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun HavenSettingsPreview() {
+    HavenSettings(
+        onSkip = {},
+        onContinue = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisSettingsPreview() {
+    OasisSettings(
+        onSkip = {},
+        onContinue = {}
+    )
 }

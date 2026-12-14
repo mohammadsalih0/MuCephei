@@ -73,3 +73,12 @@ fun OasisAskAiButton(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisAskAiButtonPreview() {
+    OasisAskAiButton(
+        visible = true,
+        onClick = {}
+    )
+}

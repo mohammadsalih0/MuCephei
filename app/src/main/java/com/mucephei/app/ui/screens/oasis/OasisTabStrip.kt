@@ -126,3 +126,15 @@ fun OasisTabStrip(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisTabStripPreview() {
+    OasisTabStrip(
+        tabs = listOf(com.mucephei.app.ui.screens.oasis.BrowserTab(url = "https://example.com", title = "Example"), com.mucephei.app.ui.screens.oasis.BrowserTab()),
+        activeTabId = "preview-id",
+        onSelect = {},
+        onClose = {},
+        onNew = {}
+    )
+}

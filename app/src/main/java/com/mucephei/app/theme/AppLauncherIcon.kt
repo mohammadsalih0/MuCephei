@@ -76,3 +76,9 @@ private fun decodeScaled(context: Context, resId: Int, targetPx: Int): ImageBitm
 } catch (e: Throwable) {
     null
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AppLauncherIconPreview() {
+    AppLauncherIcon()
+}

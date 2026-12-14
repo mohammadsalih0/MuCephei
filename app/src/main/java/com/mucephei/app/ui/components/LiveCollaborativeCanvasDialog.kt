@@ -74,3 +74,13 @@ fun LiveCollaborativeCanvasDialog(
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun LiveCollaborativeCanvasDialogPreview() {
+    LiveCollaborativeCanvasDialog(
+        p2pEngine = com.mucephei.app.util.PreviewFakes.p2pEngine(),
+        onSaveDrawing = {},
+        onDismiss = {}
+    )
+}

@@ -441,3 +441,13 @@ private fun MoveToFolderDialogPreview() {
     )
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun FolderPickRowPreview() {
+    FolderPickRow(
+        label = "Preview",
+        selected = true,
+        onClick = {}
+    )
+}

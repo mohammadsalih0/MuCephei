@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
@@ -726,3 +727,28 @@ private fun CapsuleFabClusterPreview() {
     )
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun CaptureChoicePreview() {
+    CaptureChoice(
+        label = "Preview",
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        tint = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun QuickActionPreview() {
+    QuickAction(
+        index = 1,
+        label = "Preview",
+        hovered = false,
+        showLabel = true,
+        primary = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        bounds = arrayOfNulls<androidx.compose.ui.geometry.Rect>(3),
+        button = {}
+    )
+}

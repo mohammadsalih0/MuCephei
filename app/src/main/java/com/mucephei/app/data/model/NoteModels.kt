@@ -13,6 +13,8 @@ data class MediaMetadata(
     val fileSize: Long? = null,
     val mimeType: String? = null,
     val transcript: String? = null,
+    /** What the picture shows, in words. Used as its content description for screen readers. Null for most media. */
+    val description: String? = null,
 )
 
 data class MediaItem(
@@ -66,10 +68,34 @@ enum class ThemePreset {
     TOWERING_SANDS,
     FIREFLIES,
     FARMHOUSE,
-    CUSTOM_IMAGE;
+    /** Toys in the ashes of a burnt wooden house, seen through old film. */
+    USHIRO,
+    CUSTOM_IMAGE,
+
+    // ── "Gradient" category: calm colour themes with no scenery (see GradientThemes). Appended after
+    // CUSTOM_IMAGE so nothing that came before changes. Stored by name, like the others.
+    LIQUID_JADE,
+    MIDNIGHT_INK,
+    LAVENDER_HAZE,
+    TIDEPOOL,
+    ROSE_SMOKE,
+    HONEY_DUSK,
+    SLATE_MIST,
+    OPAL_DRIFT,
+    /** The only light theme of the Gradient category (dark text). */
+    PEARL_MILK;
 
     companion object {
         val DEFAULT = OASIS
+
+        /** The themes of the "Gradient" category, in the order Settings shows them. */
+        val GRADIENT: List<ThemePreset> = listOf(
+            LIQUID_JADE, MIDNIGHT_INK, LAVENDER_HAZE, TIDEPOOL, ROSE_SMOKE,
+            HONEY_DUSK, SLATE_MIST, OPAL_DRIFT, PEARL_MILK
+        )
+
+        /** Gradient themes that are already dark, so "Auto switch theme" has no reason to swap them out after dark. */
+        val DARK_GRADIENT: List<ThemePreset> = GRADIENT - PEARL_MILK
 
         /**
          * Reads a stored theme name (preferences, backups, older notes). Themes from before the
@@ -94,7 +120,17 @@ enum class ThemePreset {
             "TOWERING_SANDS" -> TOWERING_SANDS
             "FIREFLIES" -> FIREFLIES
             "FARMHOUSE" -> FARMHOUSE
+            "USHIRO" -> USHIRO
             "CUSTOM_IMAGE" -> CUSTOM_IMAGE
+            "LIQUID_JADE" -> LIQUID_JADE
+            "MIDNIGHT_INK" -> MIDNIGHT_INK
+            "LAVENDER_HAZE" -> LAVENDER_HAZE
+            "TIDEPOOL" -> TIDEPOOL
+            "ROSE_SMOKE" -> ROSE_SMOKE
+            "HONEY_DUSK" -> HONEY_DUSK
+            "SLATE_MIST" -> SLATE_MIST
+            "OPAL_DRIFT" -> OPAL_DRIFT
+            "PEARL_MILK" -> PEARL_MILK
             else -> DEFAULT
         }
     }

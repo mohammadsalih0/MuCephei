@@ -479,10 +479,10 @@ class BackupEngine(
     /** Old V2 archives stored a JSON array of notes; turn it into the row-per-line form. */
     private fun legacyNotesToRows(f: File): File {
         val out = File(f.parentFile, "notes.jsonl")
-        try {
-            val arr = JsonParser.parseString(f.readText()).asJsonArray
-            out.bufferedWriter().use { w -> arr.forEach { w.write(gson.toJson(it)); w.newLine() } }
-        } catch (e: Exception) { out.writeText("") }
+        // A notes file that cannot be read must stop the database step (which then rolls back and says so), not
+        // quietly turn into "0 notes restored".
+        val arr = JsonParser.parseString(f.readText()).asJsonArray
+        out.bufferedWriter().use { w -> arr.forEach { w.write(gson.toJson(it)); w.newLine() } }
         return out
     }
 

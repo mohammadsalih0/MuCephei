@@ -200,3 +200,11 @@ fun BrainstormDialog(onDismiss: () -> Unit) {
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun BrainstormDialogPreview() {
+    BrainstormDialog(
+        onDismiss = {}
+    )
+}

@@ -12,11 +12,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.mucephei.app.data.model.ThemePreset
 import kotlin.math.PI
@@ -52,7 +57,8 @@ internal object DayThemes {
     val presets = listOf(
         ThemePreset.SUNRISE, ThemePreset.SUNSET, ThemePreset.DUSK, ThemePreset.BLUE_HOUR,
         ThemePreset.DAYLIGHT, ThemePreset.NIGHT, ThemePreset.OASIS, ThemePreset.SPRING, ThemePreset.SANDS,
-        ThemePreset.TOWERING_SANDS, ThemePreset.WINTER, ThemePreset.AURORA, ThemePreset.FIREFLIES, ThemePreset.FARMHOUSE
+        ThemePreset.TOWERING_SANDS, ThemePreset.WINTER, ThemePreset.AURORA, ThemePreset.FIREFLIES, ThemePreset.FARMHOUSE,
+        ThemePreset.USHIRO
     )
 
     fun of(preset: ThemePreset): DayTheme? = all[preset]
@@ -480,8 +486,9 @@ internal object DayThemes {
             ThemePreset.WINTER to winter(),
             ThemePreset.AURORA to aurora(),
             ThemePreset.FIREFLIES to fireflies(),
-            ThemePreset.FARMHOUSE to farmhouse()
-        )
+            ThemePreset.FARMHOUSE to farmhouse(),
+            ThemePreset.USHIRO to ushiro()
+        ) + GradientThemes.themes   // the calm "Gradient" category lives in its own file
     }
 
     /** Blue sky, the sun coming up white behind green hills full of flowers, and three trees. */
@@ -1968,6 +1975,498 @@ internal object DayThemes {
                 // warm light on the whole scene
                 drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x22FFB36B)), h * 0.70f, h), Offset(0f, h * 0.70f), Size(w, h * 0.30f))
             }
+            draw
+        }
+    )
+
+    // ── Ushiro ────────────────────────────────────────────────────────────────────────────
+    //
+    // One narrow frame instead of a landscape: a patch of packed earth seen from above at dusk, a hopscotch grid
+    // chalked on it, a flat stone tossed onto the second square, and the one thing a child left behind, a wooden
+    // spinning top lying on its side with its string. The sun is low on the right, so everything throws its shadow
+    // to the left, and the shadow of something out of frame crosses the lower-left corner. The far ground is thrown
+    // out of focus, as if the lens had been set on the toy. Wood, chalk, stone and cord only: nothing that looks alive.
+
+    /** Camera over the ground. Plane coordinates: u across (one square wide = 1), z away from us (one row = 1). */
+    private const val HS_K = 0.072f          // perspective strength
+    private const val HS_HORIZON = -0.783f   // the vanishing line, as a fraction of the height (it is above the screen)
+    private const val HS_NEAR = 1.04f        // where z = 0 lands, as a fraction of the height
+
+    private class HsCam(val w: Float, val h: Float) {
+        val sq = w * 0.30f
+        private val cx = w * 0.47f
+        fun s(z: Float): Float = 1f / (1f + HS_K * z)
+        fun y(z: Float): Float {
+            val top = h * HS_HORIZON
+            return top + (h * HS_NEAR - top) * s(z)
+        }
+        fun x(u: Float, z: Float): Float = cx + u * sq * s(z) + z * w * 0.012f
+        fun pt(u: Float, z: Float): Offset = Offset(x(u, z), y(z))
+    }
+
+    private val chalkColor = Color(0xFFF1E6CB)
+
+    /** One chalk stroke: a broken main pass and a thin, faint second pass, seven draw calls in all. */
+    private fun DrawScope.chalkStroke(a: Offset, b: Offset, width: Float, seed: Int, fade: Float = 1f) {
+        val r = Random(seed * 7919L + 17L)
+        val pieces = 6
+        val jx = (r.nextFloat() - 0.5f) * width * 0.9f
+        val jy = (r.nextFloat() - 0.5f) * width * 0.9f
+        for (i in 0 until pieces) {
+            if (r.nextFloat() < 0.12f) continue   // a gap where the chalk skipped on the grit
+            val t0 = i / pieces.toFloat()
+            val t1 = (i + 1) / pieces.toFloat()
+            val alpha = ((0.30f + 0.30f * r.nextFloat()) * 1.2f).coerceAtMost(0.62f) * fade
+            drawLine(
+                chalkColor.copy(alpha = alpha),
+                Offset(a.x + (b.x - a.x) * t0 + jx, a.y + (b.y - a.y) * t0 + jy),
+                Offset(a.x + (b.x - a.x) * t1 + jx, a.y + (b.y - a.y) * t1 + jy),
+                width, StrokeCap.Round
+            )
+        }
+        drawLine(chalkColor.copy(alpha = 0.22f * fade), Offset(a.x - jx, a.y - jy), Offset(b.x - jx, b.y - jy), width * 0.55f, StrokeCap.Round)
+    }
+
+    /** Hand-written figures 1 to 8 as polylines in a box 1 wide and 1.6 tall (y grows downward). Index 0 is unused. */
+    private val HS_GLYPHS: List<FloatArray> = listOf(
+        floatArrayOf(),
+        floatArrayOf(0.25f, 0.30f, 0.55f, 0.00f, 0.55f, 1.60f),
+        floatArrayOf(0.10f, 0.35f, 0.20f, 0.10f, 0.50f, 0.00f, 0.80f, 0.12f, 0.85f, 0.40f, 0.10f, 1.60f, 0.95f, 1.60f),
+        floatArrayOf(0.10f, 0.10f, 0.50f, 0.00f, 0.85f, 0.20f, 0.75f, 0.70f, 0.40f, 0.78f, 0.85f, 0.95f, 0.90f, 1.35f, 0.50f, 1.60f, 0.10f, 1.45f),
+        floatArrayOf(0.70f, 1.60f, 0.70f, 0.00f, 0.05f, 1.10f, 0.95f, 1.10f),
+        floatArrayOf(0.85f, 0.00f, 0.20f, 0.00f, 0.15f, 0.75f, 0.60f, 0.65f, 0.90f, 0.95f, 0.85f, 1.40f, 0.50f, 1.60f, 0.10f, 1.45f),
+        floatArrayOf(0.80f, 0.10f, 0.40f, 0.00f, 0.12f, 0.50f, 0.10f, 1.20f, 0.40f, 1.60f, 0.80f, 1.40f, 0.85f, 0.95f, 0.50f, 0.75f, 0.15f, 1.00f),
+        floatArrayOf(0.10f, 0.00f, 0.90f, 0.00f, 0.40f, 1.60f),
+        floatArrayOf(0.50f, 0.80f, 0.15f, 0.55f, 0.20f, 0.15f, 0.50f, 0.00f, 0.80f, 0.15f, 0.85f, 0.55f, 0.50f, 0.80f, 0.10f, 1.15f, 0.15f, 1.50f, 0.50f, 1.60f, 0.85f, 1.50f, 0.90f, 1.15f, 0.50f, 0.80f)
+    )
+
+    /** A chalked figure lying in the plane, centred on ([uc], [zc]), so it narrows with the squares around it. */
+    private fun DrawScope.chalkDigit(cam: HsCam, digit: Int, uc: Float, zc: Float, dp: Float) {
+        val g = HS_GLYPHS[digit]
+        val lean = if (digit % 2 == 0) 0.05f else -0.04f
+        val gw = 0.26f
+        val gh = 0.46f
+        val sc = cam.s(zc)
+        for (pass in 0 until 2) {
+            val path = Path()
+            var i = 0
+            while (i < g.size) {
+                val v = g[i + 1] / 1.6f - 0.5f   // -0.5 at the top of the figure, 0.5 at the bottom
+                val u = uc + (g[i] - 0.5f) * gw - v * lean + pass * 0.006f
+                val z = zc - v * gh + pass * 0.004f
+                val o = cam.pt(u, z)
+                if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+                i += 2
+            }
+            drawPath(
+                path, chalkColor.copy(alpha = if (pass == 0) 0.58f else 0.30f),
+                style = Stroke(width = (if (pass == 0) 3.0f else 1.8f) * dp * sc, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+    }
+
+    /** The hopscotch grid: single, single, double, single, double, then a half-moon at the far end. */
+    private fun DrawScope.chalkHopscotch(cam: HsCam, dp: Float) {
+        var n = 0
+        fun seg(u0: Float, z0: Float, u1: Float, z1: Float) {
+            val wd = 3.4f * dp * cam.s((z0 + z1) / 2f)
+            chalkStroke(cam.pt(u0, z0), cam.pt(u1, z1), wd, n++)
+        }
+        // cross lines
+        seg(-0.5f, 1f, 0.5f, 1f)
+        seg(-1f, 2f, 1f, 2f)
+        seg(-1f, 3f, 1f, 3f)
+        seg(-1f, 4f, 1f, 4f)
+        seg(-1f, 5f, 1f, 5f)
+        seg(-0.5f, 0.02f, 0.5f, 0.02f)
+        // sides and the two dividers
+        seg(-0.5f, 0f, -0.5f, 2f); seg(0.5f, 0f, 0.5f, 2f)
+        seg(-1f, 2f, -1f, 3f); seg(1f, 2f, 1f, 3f); seg(0f, 2f, 0f, 3f)
+        seg(-0.5f, 3f, -0.5f, 4f); seg(0.5f, 3f, 0.5f, 4f)
+        seg(-1f, 4f, -1f, 5f); seg(1f, 4f, 1f, 5f); seg(0f, 4f, 0f, 5f)
+        // the half-moon
+        val steps = 12
+        for (i in 0 until steps) {
+            val a0 = PI.toFloat() * i / steps
+            val a1 = PI.toFloat() * (i + 1) / steps
+            seg(cos(a0), 5f + 0.95f * sin(a0), cos(a1), 5f + 0.95f * sin(a1))
+        }
+        chalkDigit(cam, 1, 0f, 0.5f, dp)
+        chalkDigit(cam, 2, 0f, 1.5f, dp)
+        chalkDigit(cam, 3, -0.5f, 2.5f, dp)
+        chalkDigit(cam, 4, 0.5f, 2.5f, dp)
+        chalkDigit(cam, 5, 0f, 3.5f, dp)
+        chalkDigit(cam, 6, -0.5f, 4.5f, dp)
+        chalkDigit(cam, 7, 0.5f, 4.5f, dp)
+        chalkDigit(cam, 8, 0f, 5.42f, dp)
+    }
+
+    /** A hairline crack in dry earth, wandering from [start], with a lit lip on the side that faces the sun. */
+    private fun DrawScope.groundCrack(start: Offset, dir: Float, len: Float, seed: Long, dp: Float) {
+        val r = Random(seed)
+        var p = start
+        var a = dir
+        val steps = 8
+        for (i in 0 until steps) {
+            a += (r.nextFloat() - 0.5f) * 1.1f
+            val l = len / steps * (0.6f + r.nextFloat() * 0.8f)
+            val q = Offset(p.x + cos(a) * l, p.y + sin(a) * l * 0.55f)
+            drawLine(Color(0xFF2B1D14).copy(alpha = 0.50f), p, q, 1.3f * dp, StrokeCap.Round)
+            drawLine(Color(0xFFE8B97C).copy(alpha = 0.18f), Offset(p.x + 1.2f * dp, p.y + 0.8f * dp), Offset(q.x + 1.2f * dp, q.y + 0.8f * dp), 0.8f * dp)
+            p = q
+        }
+    }
+
+    /** The packed earth: a warm gradient, grit that catches the low sun, a few cracks, scuffs and pebbles. */
+    private fun DrawScope.drawUshiroGround(w: Float, h: Float, dp: Float) {
+        drawRect(
+            Brush.verticalGradient(
+                0.00f to Color(0xFF9C6B4C), 0.22f to Color(0xFFC08A55), 0.50f to Color(0xFFA9774A),
+                0.78f to Color(0xFF7B5436), 1.00f to Color(0xFF4A3223),
+                startY = 0f, endY = h
+            )
+        )
+        // grain that catches the low sun (pale) and the little shadows beside it (dark), in six batched draws:
+        // small and soft in the far ground, larger and clearer near the camera
+        val r = Random(2024L)
+        val pale = Array(3) { mutableListOf<Offset>() }
+        val dark = Array(3) { mutableListOf<Offset>() }
+        repeat(520) {
+            val yf = r.nextFloat()
+            val cls = if (yf < 0.35f) 0 else if (yf < 0.70f) 1 else 2
+            val x = w * r.nextFloat()
+            if (r.nextFloat() < 0.5f) pale[cls].add(Offset(x, h * yf)) else dark[cls].add(Offset(x - dp * (1f + cls), h * yf))
+        }
+        val grainSize = floatArrayOf(1.2f * dp, 2.0f * dp, 3.0f * dp)
+        val grainFocus = floatArrayOf(0.5f, 0.8f, 1f)
+        for (c in 0..2) {
+            drawPoints(pale[c], PointMode.Points, Color(0xFFF0C48A).copy(alpha = 0.26f * grainFocus[c]), grainSize[c], StrokeCap.Round)
+            drawPoints(dark[c], PointMode.Points, Color(0xFF2E1F16).copy(alpha = 0.34f * grainFocus[c]), grainSize[c], StrokeCap.Round)
+        }
+        // soft pale scuffs where small feet have dragged the dust
+        val sr = Random(77L)
+        repeat(7) {
+            val c = Offset(w * (0.1f + 0.8f * sr.nextFloat()), h * (0.50f + 0.45f * sr.nextFloat()))
+            rotate(-25f + 50f * sr.nextFloat(), c) {
+                drawOval(Color(0xFFF2CE98).copy(alpha = 0.07f), Offset(c.x - w * 0.09f, c.y - w * 0.014f), Size(w * 0.18f, w * 0.028f))
+            }
+        }
+        groundCrack(Offset(w * 0.08f, h * 0.40f), 0.5f, w * 0.30f, 11L, dp)
+        groundCrack(Offset(w * 0.92f, h * 0.47f), 2.6f, w * 0.24f, 12L, dp)
+        groundCrack(Offset(w * 0.06f, h * 0.74f), 0.2f, w * 0.22f, 13L, dp)
+        groundCrack(Offset(w * 0.96f, h * 0.86f), 3.0f, w * 0.20f, 14L, dp)
+        // pebbles, kept off the middle where the game is
+        val pr = Random(515L)
+        repeat(16) {
+            val yf = 0.46f + 0.52f * pr.nextFloat()
+            val c = Offset(w * (0.04f + 0.92f * pr.nextFloat()), h * yf)
+            if (kotlin.math.abs(c.x - w * 0.47f) < w * 0.22f) return@repeat
+            val rr = w * (0.006f + 0.012f * pr.nextFloat()) * (0.5f + yf)
+            drawOval(Color(0x55000000), Offset(c.x - rr * 1.9f, c.y - rr * 0.1f), Size(rr * 2.2f, rr * 0.9f))
+            drawOval(Color(0xFF7C6650), Offset(c.x - rr, c.y - rr * 0.7f), Size(rr * 2f, rr * 1.4f))
+            drawOval(Color(0x66F0C080), Offset(c.x + rr * 0.1f, c.y - rr * 0.6f), Size(rr * 0.8f, rr * 0.5f))
+        }
+    }
+
+    /** A flat, smooth stone, the marker thrown onto a square. */
+    private fun DrawScope.flatStone(c: Offset, r: Float, deg: Float, dp: Float) {
+        drawOval(Color(0x55000000), Offset(c.x - r * 1.55f, c.y - r * 0.18f), Size(r * 2.2f, r * 1.0f))
+        rotate(deg, c) {
+            val p = Path().apply {
+                moveTo(c.x - r, c.y - r * 0.10f)
+                quadraticBezierTo(c.x - r * 0.80f, c.y - r * 0.55f, c.x - r * 0.10f, c.y - r * 0.60f)
+                quadraticBezierTo(c.x + r * 0.70f, c.y - r * 0.62f, c.x + r, c.y - r * 0.12f)
+                quadraticBezierTo(c.x + r * 0.85f, c.y + r * 0.48f, c.x + r * 0.05f, c.y + r * 0.52f)
+                quadraticBezierTo(c.x - r * 0.75f, c.y + r * 0.50f, c.x - r, c.y - r * 0.10f)
+                close()
+            }
+            drawPath(p, Color(0xFF7B6A5A))
+            drawPath(p, Color(0x66F2C58A), style = Stroke(1.2f * dp))
+            drawOval(Color(0x33FFFFFF), Offset(c.x - r * 0.15f, c.y - r * 0.45f), Size(r * 0.85f, r * 0.30f))
+            drawOval(Color(0x22000000), Offset(c.x - r * 0.70f, c.y + r * 0.05f), Size(r * 0.8f, r * 0.28f))
+        }
+    }
+
+    /** A stub of chalk, rounded and worn at one end, with a smudge of dust beside it. */
+    private fun DrawScope.chalkStick(c: Offset, len: Float, deg: Float) {
+        drawOval(Color(0x55000000), Offset(c.x - len * 0.78f, c.y - len * 0.02f), Size(len * 1.0f, len * 0.16f))
+        drawOval(chalkColor.copy(alpha = 0.20f), Offset(c.x - len * 0.78f, c.y - len * 0.14f), Size(len * 0.42f, len * 0.22f))
+        rotate(deg, c) {
+            drawRoundRect(Color(0xFFEFE4C8), Offset(c.x - len / 2f, c.y - len * 0.085f), Size(len, len * 0.17f), CornerRadius(len * 0.05f))
+            drawRect(Color(0x33FFFFFF), Offset(c.x - len / 2f, c.y - len * 0.085f), Size(len, len * 0.04f))
+            drawRect(Color(0x33000000), Offset(c.x - len / 2f, c.y + len * 0.03f), Size(len, len * 0.055f))
+            drawRoundRect(Color(0xFFD9CBA9), Offset(c.x - len / 2f, c.y - len * 0.085f), Size(len * 0.10f, len * 0.17f), CornerRadius(len * 0.05f))
+        }
+    }
+
+    private fun ginkgoPath(c: Offset, s: Float): Path = Path().apply {
+        moveTo(c.x, c.y)
+        cubicTo(c.x - s * 0.25f, c.y - s * 0.10f, c.x - s * 0.85f, c.y - s * 0.30f, c.x - s * 0.98f, c.y - s * 0.78f)
+        quadraticBezierTo(c.x - s * 0.55f, c.y - s * 1.08f, c.x - s * 0.06f, c.y - s * 0.80f)
+        lineTo(c.x, c.y - s * 0.66f)
+        lineTo(c.x + s * 0.06f, c.y - s * 0.80f)
+        quadraticBezierTo(c.x + s * 0.55f, c.y - s * 1.08f, c.x + s * 0.98f, c.y - s * 0.78f)
+        cubicTo(c.x + s * 0.85f, c.y - s * 0.30f, c.x + s * 0.25f, c.y - s * 0.10f, c.x, c.y)
+        close()
+    }
+
+    /** A fallen ginkgo leaf, a little fan with a notch. [squash] below 1 turns it as if it were tumbling. */
+    private fun DrawScope.ginkgoLeaf(c: Offset, s: Float, deg: Float, col: Color, squash: Float = 1f) {
+        val path = ginkgoPath(c, s)
+        withTransform({
+            rotate(deg, c)
+            scale(1f, squash, c)
+        }) {
+            translate(-s * 0.10f, s * 0.08f) { drawPath(path, Color(0x44000000)) }
+            drawPath(path, col)
+            for (k in -3..3) {
+                val tip = Offset(c.x + k * s * 0.30f, c.y - s * (0.86f - kotlin.math.abs(k) * 0.04f))
+                drawLine(Color(0x55794A12), c, tip, 0.9f)
+            }
+            drawPath(path, Color(0x44FFF0B0), style = Stroke(1.0f))
+        }
+    }
+
+    /**
+     * A wooden spinning top lying on its side, iron tip to the left, lit from the right. Returns the point on the
+     * little knob at the other end where the string is tied.
+     */
+    private fun DrawScope.toyTopOnItsSide(c: Offset, len: Float, deg: Float, dp: Float): Offset {
+        // the cast shadow, long and thrown to the left by the low sun
+        drawOval(Color(0x33000000), Offset(c.x - len * 0.98f, c.y - len * 0.02f), Size(len * 1.25f, len * 0.46f))
+        drawOval(Color(0x55000000), Offset(c.x - len * 0.80f, c.y + len * 0.06f), Size(len * 1.00f, len * 0.34f))
+        rotate(deg, c) {
+            // contact shadow under the belly
+            drawOval(Color(0x66000000), Offset(c.x - len * 0.30f, c.y + len * 0.20f), Size(len * 0.60f, len * 0.14f))
+            // iron tip
+            val tip = Path().apply {
+                moveTo(c.x - len * 0.28f, c.y - len * 0.065f)
+                lineTo(c.x - len * 0.52f, c.y + len * 0.005f)
+                lineTo(c.x - len * 0.28f, c.y + len * 0.065f)
+                close()
+            }
+            drawPath(tip, Color(0xFF59544D))
+            drawLine(Color(0xFFB9B2A4), Offset(c.x - len * 0.30f, c.y - len * 0.045f), Offset(c.x - len * 0.50f, c.y), 1f * dp)
+            // the barrel, painted in rings
+            val l = c.x - len * 0.34f
+            val bw = len * 0.64f
+            val top = c.y - len * 0.27f
+            val bh = len * 0.54f
+            val barrel = Path().apply { addOval(Rect(l, top, l + bw, top + bh)) }
+            clipPath(barrel) {
+                val fr = floatArrayOf(0f, 0.20f, 0.30f, 0.70f, 0.80f, 1f)
+                val cols = listOf(Color(0xFFA8432F), Color(0xFFD8C79B), Color(0xFF3F6A86), Color(0xFFD8C79B), Color(0xFFA8432F))
+                for (i in 0 until 5) drawRect(cols[i], Offset(l + bw * fr[i], top), Size(bw * (fr[i + 1] - fr[i]), bh))
+                drawRect(
+                    Brush.verticalGradient(0f to Color(0x44FFFFFF), 0.45f to Color.Transparent, 1f to Color(0x66000000), startY = top, endY = top + bh),
+                    Offset(l, top), Size(bw, bh)
+                )
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 1f to Color(0x33FFC07A), startX = l, endX = l + bw),
+                    Offset(l, top), Size(bw, bh)
+                )
+                drawRoundRect(Color(0x55FFFFFF), Offset(c.x - len * 0.10f, c.y - len * 0.21f), Size(len * 0.34f, len * 0.045f), CornerRadius(len * 0.02f))
+                for (i in 1..4) drawLine(Color(0x44000000), Offset(l + bw * fr[i], top), Offset(l + bw * fr[i], top + bh), 0.8f * dp)
+            }
+            drawPath(barrel, Color(0x77000000), style = Stroke(1.3f * dp))
+            // the knob the string is wound from
+            drawRoundRect(Color(0xFF8A6A44), Offset(c.x + len * 0.28f, c.y - len * 0.07f), Size(len * 0.13f, len * 0.14f), CornerRadius(len * 0.03f))
+            drawRect(Color(0x33FFFFFF), Offset(c.x + len * 0.28f, c.y - len * 0.07f), Size(len * 0.13f, len * 0.03f))
+            drawLine(Color(0xFFD2BF93), Offset(c.x + len * 0.33f, c.y - len * 0.07f), Offset(c.x + len * 0.33f, c.y + len * 0.07f), len * 0.025f)
+        }
+        val a = deg * PI.toFloat() / 180f
+        val d = len * 0.40f
+        return Offset(c.x + d * cos(a), c.y + d * sin(a))
+    }
+
+    /** The top's cotton string, lying in loose curves across the grid and ending in a knot. */
+    private fun DrawScope.topString(s: Offset, len: Float, dp: Float) {
+        val path = Path().apply {
+            moveTo(s.x, s.y)
+            cubicTo(s.x + len * 0.18f, s.y - len * 0.02f, s.x + len * 0.30f, s.y + len * 0.18f, s.x + len * 0.18f, s.y + len * 0.34f)
+            cubicTo(s.x + len * 0.08f, s.y + len * 0.46f, s.x - len * 0.12f, s.y + len * 0.40f, s.x - len * 0.04f, s.y + len * 0.56f)
+            cubicTo(s.x + len * 0.02f, s.y + len * 0.66f, s.x + len * 0.30f, s.y + len * 0.70f, s.x + len * 0.46f, s.y + len * 0.60f)
+        }
+        val wd = max(2.2f * dp, len * 0.026f)
+        translate(-len * 0.03f, len * 0.02f) { drawPath(path, Color(0x55000000), style = Stroke(wd, cap = StrokeCap.Round)) }
+        drawPath(path, Color(0xFFD2BF93), style = Stroke(wd, cap = StrokeCap.Round))
+        drawPath(path, Color(0x55794A12), style = Stroke(wd * 0.55f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * dp, 3f * dp))))
+        translate(len * 0.004f, -len * 0.004f) { drawPath(path, Color(0x66FFF3CF), style = Stroke(wd * 0.30f, cap = StrokeCap.Round)) }
+        val knot = Offset(s.x + len * 0.46f, s.y + len * 0.60f)
+        drawCircle(Color(0xFFB9A47A), wd * 0.95f, knot)
+        drawCircle(Color(0x66FFF3CF), wd * 0.30f, Offset(knot.x + wd * 0.25f, knot.y - wd * 0.25f))
+    }
+
+    /**
+     * Further back, already going soft: the edge of a plank walk in the top-left corner, a chalked ring for the circle
+     * game the title comes from, and a few glass marbles beside it.
+     */
+    private fun DrawScope.drawUshiroFarGame(cam: HsCam, w: Float, h: Float, dp: Float) {
+        val pw = w * 0.62f
+        val ph = h * 0.115f
+        drawPath(Path().apply { moveTo(0f, ph); lineTo(pw, 0f); lineTo(pw + w * 0.04f, 0f); lineTo(0f, ph * 1.30f); close() }, Color(0x44000000))
+        drawPath(Path().apply { moveTo(0f, 0f); lineTo(pw, 0f); lineTo(0f, ph); close() }, Color(0xFF6A4A36))
+        for (i in 1..3) {
+            val k = i / 4f
+            drawLine(Color(0x66231710), Offset(pw * k, 0f), Offset(0f, ph * k), 1.4f * dp)
+        }
+        drawLine(Color(0x88F0B070), Offset(pw, 0f), Offset(0f, ph), 1.6f * dp)
+        // the ring
+        val cu = -0.95f
+        val cz = 10.4f
+        var n = 100
+        val steps = 28
+        for (i in 0 until steps) {
+            val a0 = 2f * PI.toFloat() * i / steps
+            val a1 = 2f * PI.toFloat() * (i + 1) / steps
+            chalkStroke(
+                cam.pt(cu + 1.35f * cos(a0), cz + 1.5f * sin(a0)), cam.pt(cu + 1.35f * cos(a1), cz + 1.5f * sin(a1)),
+                3.2f * dp * cam.s(cz), n++, 0.75f
+            )
+        }
+        for (i in 0 until 10) {
+            val a0 = 2f * PI.toFloat() * i / 10
+            val a1 = 2f * PI.toFloat() * (i + 1) / 10
+            chalkStroke(
+                cam.pt(cu + 0.30f * cos(a0), cz + 0.34f * sin(a0)), cam.pt(cu + 0.30f * cos(a1), cz + 0.34f * sin(a1)),
+                2.6f * dp * cam.s(cz), n++, 0.75f
+            )
+        }
+        // marbles
+        val marbles = listOf(
+            Triple(0.90f, 9.6f, Color(0xFF5E9AA0)), Triple(1.25f, 10.3f, Color(0xFFD49A3A)),
+            Triple(0.70f, 10.7f, Color(0xFFA8432F)), Triple(1.55f, 9.3f, Color(0xFF6E9A6A))
+        )
+        for ((u, z, col) in marbles) {
+            val c = cam.pt(u, z)
+            val r = w * 0.034f * cam.s(z)
+            drawOval(Color(0x55000000), Offset(c.x - r * 1.7f, c.y + r * 0.1f), Size(r * 2.2f, r * 0.9f))
+            drawCircle(col, r, c)
+            drawCircle(Color(0xFFEADBB5).copy(alpha = 0.55f), r * 0.50f, Offset(c.x + r * 0.10f, c.y + r * 0.05f))
+            drawCircle(Color.White.copy(alpha = 0.55f), r * 0.20f, Offset(c.x - r * 0.38f, c.y - r * 0.40f))
+        }
+    }
+
+    /** The far ground thrown out of focus: a warm veil, and soft discs of light from the low sun. */
+    private fun DrawScope.drawUshiroDepth(w: Float, h: Float, dp: Float) {
+        val band = h * 0.42f
+        drawRect(
+            Brush.verticalGradient(0f to Color(0xFFE2A56A).copy(alpha = 0.55f), 1f to Color.Transparent, startY = 0f, endY = band),
+            Offset.Zero, Size(w, band)
+        )
+        val b = Random(88L)
+        repeat(9) {
+            val c = Offset(w * b.nextFloat(), h * (0.03f + 0.26f * b.nextFloat()))
+            val rr = w * (0.025f + 0.045f * b.nextFloat())
+            drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.06f + 0.08f * b.nextFloat()), rr, c)
+            drawCircle(Color(0xFFFFE6BD).copy(alpha = 0.10f), rr, c, style = Stroke(1.2f * dp))
+        }
+    }
+
+    /** One out-of-frame shadow across the lower-left corner, soft at its edge. */
+    private fun DrawScope.drawUshiroShade(w: Float, h: Float) {
+        for (i in 0 until 4) {
+            val p = Path().apply {
+                moveTo(0f, h * (0.50f + 0.035f * i))
+                lineTo(w * (0.72f - 0.045f * i), h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(p, Color(0xFF1A0F12).copy(alpha = 0.11f))
+        }
+    }
+
+    /** The whole narrow frame, bottom to top. */
+    private fun DrawScope.drawUshiroFrame(w: Float, h: Float, dp: Float) {
+        val cam = HsCam(w, h)
+        drawUshiroGround(w, h, dp)
+        chalkHopscotch(cam, dp)
+        // the marker stone on the second square, and what the wind left around the grid
+        flatStone(cam.pt(-0.10f, 1.45f), w * 0.050f * cam.s(1.45f), -8f, dp)
+        ginkgoLeaf(cam.pt(-1.42f, 3.55f), w * 0.075f, -35f, Color(0xFFD9A63A))
+        ginkgoLeaf(cam.pt(1.55f, 5.00f), w * 0.045f, 70f, Color(0xFFC98F2A))
+        chalkStick(cam.pt(1.22f, 0.95f), w * 0.11f, -14f)
+        drawUshiroFarGame(cam, w, h, dp)
+        drawUshiroShade(w, h)
+        // sunlight raking in from the right
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color(0x33FFB868), startX = w * 0.35f, endX = w))
+        drawUshiroDepth(w, h, dp)
+        // the top, lying across the double square, with its string
+        val len = w * 0.30f
+        val knob = toyTopOnItsSide(cam.pt(0.58f, 2.55f), len, -22f, dp)
+        topString(knob, len, dp)
+        // old film, kept still: a sepia wash, one frozen layer of grain and dust, and a soft vignette
+        drawRect(Color(0x1F8A5A2B))
+        drawFilmDamage(w, h, dp, 0.37f)
+        drawRect(
+            Brush.radialGradient(
+                0.50f to Color.Transparent, 1f to Color(0xB3000000),
+                center = Offset(w / 2f, h / 2f), radius = max(w, h) * 0.74f
+            )
+        )
+    }
+
+    /** A ginkgo leaf blown slowly across the far ground. Drawn by the Animate layer only; [t] is time in seconds. */
+    internal fun DrawScope.drawDriftLeaf(w: Float, h: Float, t: Float) {
+        val k = (t % 26f) / 14f
+        if (k > 1f) return
+        val x = w * (1.10f - 1.20f * k)
+        val y = h * (0.30f + 0.06f * sin(k * 9.4f))
+        val squash = 0.25f + 0.75f * kotlin.math.abs(cos(k * 11f))
+        ginkgoLeaf(Offset(x, y), w * 0.040f, -60f + 300f * k, Color(0xFFD9A63A).copy(alpha = 0.85f), squash)
+    }
+
+    /**
+     * The old-film look: a fine grain and a few dust specks, drawn once as a single frozen frame (the still scene passes
+     * a fixed [t]). It is deliberately never animated, because flickering grain is tiring to look at.
+     */
+    internal fun DrawScope.drawFilmDamage(w: Float, h: Float, dp: Float, t: Float) {
+        val frame = (t * 12f).toInt()
+        val r = Random(frame * 7919L + 13L)
+        drawRect(Color.Black.copy(alpha = 0.04f))
+        val lightSpecks = mutableListOf<Offset>()
+        val darkSpecks = mutableListOf<Offset>()
+        repeat(150) {
+            val at = Offset(r.nextFloat() * w, r.nextFloat() * h)
+            if (r.nextFloat() < 0.6f) lightSpecks.add(at) else darkSpecks.add(at)
+        }
+        drawPoints(lightSpecks, PointMode.Points, Color.White.copy(alpha = 0.08f), 1.6f * dp, StrokeCap.Square)
+        drawPoints(darkSpecks, PointMode.Points, Color.Black.copy(alpha = 0.08f), 1.6f * dp, StrokeCap.Square)
+        if (frame % 9 < 3) {
+            val x = w * (0.10f + 0.80f * Random(frame / 9 * 31L + 5L).nextFloat())
+            drawLine(Color.White.copy(alpha = 0.10f), Offset(x, 0f), Offset(x + 3f * dp * r.nextFloat(), h), 0.8f * dp)
+        }
+        val d = Random((t * 5f).toInt() * 104729L + 3L)
+        repeat(7) {
+            drawCircle(Color.Black.copy(alpha = 0.30f), dp * (0.6f + d.nextFloat() * 1.6f), Offset(d.nextFloat() * w, d.nextFloat() * h))
+        }
+    }
+
+    private fun ushiro() = DayTheme(
+        title = "Ushiro", subtitle = "A spinning top and a hopscotch grid, left in the dust at dusk",
+        accent = Color(0xFFE8A25C),
+        scheme = darkColorScheme(
+            primary = Color(0xFFE8A25C), onPrimary = Color(0xFF3A2000),
+            secondary = Color(0xFF8FB0A8), onSecondary = Color(0xFF14261F),
+            tertiary = Color(0xFFD08A86),
+            background = Color(0xFF2A211F), surface = Color(0xFF33292A), surfaceVariant = Color(0xFF433638),
+            onBackground = Color(0xFFF4E6D2), onSurface = Color(0xFFF4E6D2), outline = Color(0xFF9A8472)
+        ),
+        // The scene covers the whole screen with ground; the ramp only has to match it (it also feeds the theme swatch).
+        sky = listOf(
+            0.00f to Color(0xFF8E5E4A), 0.22f to Color(0xFFB57C52), 0.40f to Color(0xFFC38A55),
+            0.52f to Color(0xFFB8804E), 0.60f to Color(0xFFA9774A), 0.66f to Color(0xFF9A6A42),
+            0.70f to Color(0xFF8A5E3C), 0.84f to Color(0xFF6E4A32), 0.94f to Color(0xFF4A3223), 1.00f to Color(0xFF2A1F19)
+        ),
+        glows = { w, h ->
+            listOf(
+                halo(Offset(w * 1.05f, h * 0.55f), w * 1.0f, Color(0xFFFFC07A), 0.30f),
+                halo(Offset(w * 0.64f, h * 0.76f), w * 0.35f, Color(0xFFFFB066), 0.10f)
+            )
+        },
+        scene = { _ ->
+            val w = size.width; val h = size.height; val dp = density
+            val draw: DrawScope.() -> Unit = { drawUshiroFrame(w, h, dp) }
             draw
         }
     )

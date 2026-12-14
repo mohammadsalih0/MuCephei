@@ -123,3 +123,19 @@ fun RenderStickerContent(stickerType: StickerType) {
         fontSize = 20.sp
     )
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun StickerCanvasOverlayPreview() {
+    StickerCanvasOverlay(
+        stickers = listOf(com.mucephei.app.data.model.ReactionSticker(stickerType = com.mucephei.app.data.model.StickerType.JOY, position = com.mucephei.app.data.model.OffsetPosition(0.5f, 0.5f), placedBy = "me"))
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RenderStickerContentPreview() {
+    RenderStickerContent(
+        stickerType = com.mucephei.app.data.model.StickerType.JOY
+    )
+}

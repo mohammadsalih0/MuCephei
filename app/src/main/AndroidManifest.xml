@@ -24,6 +24,8 @@
 
     <queries>
         <!-- Apps whose name and icon Capsule shows when notes were shared from them (package visibility, Android 11+). -->
+        <!-- Linked app: Cosmoscope (sky atlas). Needed to see whether it is installed and to show its name. -->
+        <package android:name="app.cosmoscope" />
         <package android:name="com.zhiliaoapp.musically" />
         <package android:name="com.ss.android.ugc.trill" />
         <package android:name="com.google.android.youtube" />
@@ -86,7 +88,53 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A linked app (Cosmoscope) offers a picture as the wallpaper. The person still has to confirm inside MuCephei. -->
+            <intent-filter>
+                <action android:name="app.link.v1.SET_WALLPAPER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
+
+        <!-- Link API: other apps (once linked by the person) can create notes and ask the AI. See link/LinkRouter.kt. -->
+        <provider
+            android:name=".link.LinkProvider"
+            android:authorities="${applicationId}.link"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- Pairing screen. Started for a result by the app that wants to link; refuses anyone else. -->
+        <activity
+            android:name=".link.LinkPairActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="app.link.v1.PAIR" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- mucephei://note/<id>: open one note. Navigation only. Not BROWSABLE, so a web page cannot trigger it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="mucephei" android:host="note" />
+            </intent-filter>
+            <!-- A linked app (Cosmoscope) offers a picture as the wallpaper. The person still has to confirm inside MuCephei. -->
+            <intent-filter>
+                <action android:name="app.link.v1.SET_WALLPAPER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Streaming door for ai.ask (Messenger). Same checks as the provider; see link/LinkService.kt. -->
+        <service
+            android:name=".link.LinkService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.link.v1.BIND" />
+            </intent-filter>
+        </service>
 
         <!-- ===== Share targets: three entries in every share sheet ===== -->
 

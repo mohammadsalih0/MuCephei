@@ -69,6 +69,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +107,7 @@ private data class PresetThemeInfo(
     val subtitle: String
 )
 
+/** The "Scenic" category: every theme that paints a scene (and the three original colour skies). */
 private val PRESET_THEMES = listOf(
     PresetThemeInfo(ThemePreset.DESERT_DAWN, "Desert Dawn", "Peach & lavender"),
     PresetThemeInfo(ThemePreset.WINTER, "Winter", "Igloos under a cold sky"),
@@ -119,8 +125,110 @@ private val PRESET_THEMES = listOf(
     PresetThemeInfo(ThemePreset.TOWERING_SANDS, "Sands", "A dune towering into the dusk"),
     PresetThemeInfo(ThemePreset.AURORA, "Aurora", "Northern lights"),
     PresetThemeInfo(ThemePreset.FIREFLIES, "Fireflies", "Tall grass, a distant bridge and a lake"),
-    PresetThemeInfo(ThemePreset.FARMHOUSE, "Farmhouse", "A quiet morning on a country road")
+    PresetThemeInfo(ThemePreset.FARMHOUSE, "Farmhouse", "A quiet morning on a country road"),
+    PresetThemeInfo(ThemePreset.USHIRO, "Ushiro", "A spinning top and a hopscotch grid, on old film")
 )
+
+/** The "Gradient" category: calm colour themes with no scenery (see theme/GradientThemes.kt). */
+private val GRADIENT_THEMES = listOf(
+    PresetThemeInfo(ThemePreset.LIQUID_JADE, "Liquid Jade", "Slow green liquid"),
+    PresetThemeInfo(ThemePreset.MIDNIGHT_INK, "Midnight Ink", "Ink-blue depths"),
+    PresetThemeInfo(ThemePreset.LAVENDER_HAZE, "Lavender Haze", "Violet haze, drifting"),
+    PresetThemeInfo(ThemePreset.TIDEPOOL, "Tidepool", "Still water, deep teal"),
+    PresetThemeInfo(ThemePreset.ROSE_SMOKE, "Rose Smoke", "Dusty rose in the air"),
+    PresetThemeInfo(ThemePreset.HONEY_DUSK, "Honey Dusk", "Warm amber, low light"),
+    PresetThemeInfo(ThemePreset.SLATE_MIST, "Slate Mist", "Quiet blue-grey"),
+    PresetThemeInfo(ThemePreset.OPAL_DRIFT, "Opal Drift", "Soft colours, like opal"),
+    PresetThemeInfo(ThemePreset.PEARL_MILK, "Pearl Milk", "Pale and milky, dark text")
+)
+
+/** A tappable category header that folds its theme grid away. */
+@Composable
+private fun ThemeCategory(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "themeCategoryChevron")
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.07f))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = HandwritingTypography.titleSmall,
+                color = onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = count.toString(),
+                style = HandwritingTypography.labelMedium,
+                color = onSurface.copy(alpha = 0.6f)
+            )
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title themes" else "Expand $title themes",
+                tint = onSurface.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(22.dp)
+                    .rotate(turn)
+            )
+        }
+        AnimatedVisibility(visible = expanded) { content() }
+    }
+}
+
+/** Two theme tiles per row, each with a swatch of the theme's sky. */
+@Composable
+private fun PresetGrid(
+    items: List<PresetThemeInfo>,
+    selected: ThemePreset,
+    onSelect: (ThemePreset) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.chunked(2).forEach { rowPresets ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(androidx.compose.foundation.layout.IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowPresets.forEach { item ->
+                    GlassChoiceTile(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        selected = selected == item.preset,
+                        onClick = { onSelect(item.preset) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        leading = {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.verticalGradient(PaletteEngine.presetSkyColors(item.preset)))
+                                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                            )
+                        }
+                    )
+                }
+                if (rowPresets.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 /**
  * Settings Studio Dialog:
@@ -167,6 +275,7 @@ fun CustomThemeDialog(
     var glassifyEnabled by remember { mutableStateOf(isGlassifyEnabled) }
 
     var showBackupDialog by remember { mutableStateOf(false) }
+    var showLinkDialog by remember { mutableStateOf(false) }
 
     val primaryBtnContent = if (MaterialTheme.colorScheme.primary.luminance() > 0.5f) Color.Black else Color.White
     val secondaryBtnContent = if (MaterialTheme.colorScheme.secondary.luminance() > 0.5f) Color.Black else Color.White
@@ -201,7 +310,7 @@ fun CustomThemeDialog(
             wallpaperUri = localPath
             hideVectors = true
             onHideVectorsToggled(true)
-            // A newly imported wallpaper always starts from the same look: 7dp blur, 35% visibility.
+            // A newly imported wallpaper starts untouched: no blur and no dimming (the person can add either afterwards).
             blurRadius = ThemePreferences.DEFAULT_WALLPAPER_BLUR_DP
             wallpaperAlpha = ThemePreferences.DEFAULT_WALLPAPER_ALPHA
             onWallpaperChanged(localPath, blurRadius)
@@ -350,39 +459,26 @@ fun CustomThemeDialog(
                 style = HandwritingTypography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            PRESET_THEMES.chunked(2).forEach { rowPresets ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(androidx.compose.foundation.layout.IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowPresets.forEach { item ->
-                        GlassChoiceTile(
-                            title = item.title,
-                            subtitle = item.subtitle,
-                            selected = selectedPreset == item.preset,
-                            onClick = {
-                                selectedPreset = item.preset
-                                onPresetSelected(item.preset)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            leading = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.verticalGradient(PaletteEngine.presetSkyColors(item.preset)))
-                                        .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                                )
-                            }
-                        )
-                    }
-                    if (rowPresets.size == 1) Spacer(modifier = Modifier.weight(1f))
-                }
+            // Two collapsible categories; the one holding the current theme starts open.
+            val gradientSelected = selectedPreset in ThemePreset.GRADIENT
+            var scenicOpen by rememberSaveable { mutableStateOf(!gradientSelected) }
+            var gradientOpen by rememberSaveable { mutableStateOf(gradientSelected) }
+            val chooseTheme: (ThemePreset) -> Unit = {
+                selectedPreset = it
+                onPresetSelected(it)
             }
+            ThemeCategory(
+                title = "Scenic",
+                count = PRESET_THEMES.size,
+                expanded = scenicOpen,
+                onToggle = { scenicOpen = !scenicOpen }
+            ) { PresetGrid(PRESET_THEMES, selectedPreset, chooseTheme) }
+            ThemeCategory(
+                title = "Gradient",
+                count = GRADIENT_THEMES.size,
+                expanded = gradientOpen,
+                onToggle = { gradientOpen = !gradientOpen }
+            ) { PresetGrid(GRADIENT_THEMES, selectedPreset, chooseTheme) }
 
             Text(
                 "Text & reader size",
@@ -459,14 +555,16 @@ fun CustomThemeDialog(
                     valueRange = 0f..25f
                 )
                 GlassSliderRow(
-                    label = "Wallpaper visibility",
+                    // The value is the strength of a layer in the theme's background colour drawn OVER the wallpaper:
+                    // 0% shows the picture as it is, 100% hides it. (It used to be called "visibility", which says the opposite.)
+                    label = "Wallpaper dimming",
                     valueText = "${(wallpaperAlpha * 100).toInt()}%",
                     value = wallpaperAlpha,
                     onValueChange = {
                         wallpaperAlpha = it
                         onWallpaperAlphaChanged(it)
                     },
-                    valueRange = 0.10f..1.00f
+                    valueRange = 0f..1.00f
                 )
                 GlassButton(
                     text = "Remove wallpaper",
@@ -542,6 +640,22 @@ fun CustomThemeDialog(
         if (showBackupDialog) {
             BackupDialog(engine = backupEngine, onDismiss = { showBackupDialog = false })
         }
+
+        // ---- Link an app ----
+        GlassSection(
+            title = "Link an app",
+            icon = Icons.Rounded.Backup,
+            description = "Connect MuCephei with Cosmoscope, the sky atlas."
+        ) {
+            GlassButton(
+                text = "Open link settings",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showLinkDialog = true }
+            )
+        }
+        if (showLinkDialog) {
+            com.mucephei.app.ui.dialogs.LinkAnAppDialog(onDismiss = { showLinkDialog = false })
+        }
     }
 }
 
@@ -562,3 +676,25 @@ private fun CustomThemeDialogPreview() {
     )
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ThemeCategoryPreview() {
+    ThemeCategory(
+        title = "Preview",
+        count = 1,
+        expanded = true,
+        onToggle = {},
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun PresetGridPreview() {
+    PresetGrid(
+        items = PRESET_THEMES,
+        selected = com.mucephei.app.data.model.ThemePreset.USHIRO,
+        onSelect = {}
+    )
+}

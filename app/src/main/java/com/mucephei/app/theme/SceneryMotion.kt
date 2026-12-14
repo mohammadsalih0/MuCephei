@@ -528,7 +528,27 @@ internal fun buildMotion(preset: ThemePreset, w: Float, h: Float, dp: Float): Sc
                 }
             }
         }
+        ThemePreset.USHIRO -> {
+            // low sunlight with dust turning in it, and one ginkgo leaf blown slowly across the far ground
+            b.drift(36, 0.05f, 0.95f, 29L, Color(0xFFFFE2B0), 0.007f)
+            b.pulse(Offset(w * 1.02f, h * 0.55f), w * 0.9f, Color(0xFFFFC07A), 0.12f, 12f)
+            b.custom { t ->
+                with(DayThemes) { drawDriftLeaf(w, h, t) }
+            }
+        }
+        // The calm "Gradient" themes: slowly drifting pools of colour, no scenery.
+        ThemePreset.LIQUID_JADE, ThemePreset.MIDNIGHT_INK, ThemePreset.LAVENDER_HAZE, ThemePreset.TIDEPOOL,
+        ThemePreset.ROSE_SMOKE, ThemePreset.HONEY_DUSK, ThemePreset.SLATE_MIST, ThemePreset.OPAL_DRIFT,
+        ThemePreset.PEARL_MILK -> GradientThemes.addMotion(preset, b)
         ThemePreset.CUSTOM_IMAGE -> return null
     }
     return b.build()
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ThemeSceneryMotionPreview() {
+    ThemeSceneryMotion(
+        preset = com.mucephei.app.data.model.ThemePreset.USHIRO
+    )
 }

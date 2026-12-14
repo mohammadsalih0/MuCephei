@@ -846,3 +846,20 @@ private fun GlassConfirmDialogPreview() {
     GlassConfirmDialog(title = "Confirm", message = "Are you sure?", confirmLabel = "Yes", onConfirm = {}, onDismiss = {})
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GlassCollapsiblePreview() {
+    GlassCollapsible(
+        title = "Preview",
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GlassPanelSamplePreview() {
+    GlassPanel(
+        content = {}
+    )
+}

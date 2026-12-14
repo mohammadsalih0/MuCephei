@@ -62,7 +62,7 @@ data class LocalModelInfo(
 )
 
 object ModelUtils {
-    private val SUPPORTED_EXTENSIONS = setOf("bin", "task", "litertlm", "pte", "gguf")
+    private val SUPPORTED_EXTENSIONS = setOf("bin", "task", "litertlm", "gguf") // "pte" returns when ExecuTorch is wired in
 
     fun formatFileSize(bytes: Long): String {
         if (bytes <= 0) return "0 B"
@@ -380,7 +380,7 @@ class ModelOperation(private val context: Context) {
     }
 
     private fun findFirstAvailableModel(): File? {
-        val extensions = setOf("bin", "task", "litertlm", "pte", "gguf")
+        val extensions = setOf("bin", "task", "litertlm", "gguf")
 
         // 1. Check internal app files
         val filesDir = try { context.filesDir } catch (_: Exception) { null }

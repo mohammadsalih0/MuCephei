@@ -74,6 +74,22 @@ object NoteInbox {
         return updated
     }
 
+    /**
+     * Appends to one specific note (used by linked apps, which may only add to notes they created).
+     * Same rule as [append]: an open note is changed through its editor, any other straight in the database.
+     * Returns null if the note does not exist or was deleted.
+     */
+    suspend fun appendTo(repository: NoteRepository, noteId: String, text: String?, media: List<MediaItem> = emptyList()): Note? {
+        val target = repository.getNoteById(noteId)?.takeIf { !it.deleted } ?: return null
+        if (openNoteId == noteId) {
+            _appends.emit(Append(noteId, media, text))
+            return target
+        }
+        val updated = target.copy(bodyText = mergeText(target.bodyText, text), media = target.media + media)
+        repository.saveNote(updated)
+        return updated
+    }
+
     fun mergeText(body: String, text: String?): String =
         if (text.isNullOrBlank()) body else if (body.isBlank()) text else "$body\n\n$text"
 }

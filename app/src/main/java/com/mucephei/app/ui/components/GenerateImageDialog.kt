@@ -142,3 +142,12 @@ fun GenerateImageDialog(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GenerateImageDialogPreview() {
+    GenerateImageDialog(
+        onUseImage = {},
+        onDismiss = {}
+    )
+}

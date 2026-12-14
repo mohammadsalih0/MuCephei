@@ -83,6 +83,9 @@ class NoteRepository(
 
         /** Brainstorming sessions are filed here automatically. */
         const val BRAINSTORM_FOLDER = "Brainstorming"
+
+        /** Where notes created by a linked app (Cosmoscope) land unless it names another folder. */
+        const val OBSERVING_FOLDER = "Observing log"
     }
 
     /**
@@ -183,8 +186,9 @@ class NoteRepository(
     }
 
     /**
-     * Reliably attach an image to a note by copying it to local app media directory,
-     * preserving its exact original file name without any renaming or prefixes.
+     * Reliably attach an image to a note by copying it to local app media directory.
+     * The first file keeps its exact original name; a later file with the same name gets a short suffix
+     * (see [com.mucephei.app.util.MediaNames]) so one attachment can never replace another.
      */
     suspend fun attachImage(note: Note, imageUri: Uri): Note = withContext(Dispatchers.IO) {
         var localFilePath: String = imageUri.toString()
@@ -192,7 +196,7 @@ class NoteRepository(
         val originalName = queryOriginalFileName(imageUri)
 
         try {
-            val destFile = File(mediaDirectory, originalName)
+            val destFile = com.mucephei.app.util.MediaNames.uniqueTarget(mediaDirectory, originalName)
 
             context.contentResolver.openInputStream(imageUri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
@@ -240,7 +244,7 @@ class NoteRepository(
         val originalName = queryOriginalFileName(videoUri)
 
         try {
-            val destFile = File(mediaDirectory, originalName)
+            val destFile = com.mucephei.app.util.MediaNames.uniqueTarget(mediaDirectory, originalName)
             context.contentResolver.openInputStream(videoUri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
@@ -296,7 +300,7 @@ class NoteRepository(
         val originalName = queryOriginalFileName(docUri)
 
         try {
-            val destFile = File(mediaDirectory, originalName)
+            val destFile = com.mucephei.app.util.MediaNames.uniqueTarget(mediaDirectory, originalName)
             context.contentResolver.openInputStream(docUri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)

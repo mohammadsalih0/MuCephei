@@ -139,3 +139,13 @@ fun GlassFileChip(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GlassFileChipPreview() {
+    GlassFileChip(
+        item = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        accent = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
+}

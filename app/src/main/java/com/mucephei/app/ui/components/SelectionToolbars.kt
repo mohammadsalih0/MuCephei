@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -445,3 +446,60 @@ private fun ImageSelectionToolbarPreview() {
     )
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun TextSelectionToolbarPreview() {
+    TextSelectionToolbar(
+        visible = true,
+        selectedText = "Preview",
+        onDismiss = {},
+        onSummarizeWithHaven = {},
+        onAnalyzeWithHaven = {},
+        onDefineWithHaven = {},
+        onAddToNewNote = {},
+        onAppendToLastNote = {},
+        onSearchWithOasis = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ToolbarContainerPreview() {
+    ToolbarContainer(
+        cornerRadius = androidx.compose.ui.unit.Dp(16f),
+        transparency = 0.5f,
+        modifier = androidx.compose.ui.Modifier,
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ToolbarPillPreview() {
+    ToolbarPill(
+        label = "Preview",
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        tint = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        textSize = androidx.compose.ui.text.TextStyle.Default,
+        iconSize = androidx.compose.ui.unit.Dp(16f),
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ActionPillByKeyPreview() {
+    ActionPillByKey(
+        key = "Preview",
+        textSize = androidx.compose.ui.text.TextStyle.Default,
+        iconSize = androidx.compose.ui.unit.Dp(16f),
+        onSummarize = {},
+        onAnalyze = {},
+        onDefine = {},
+        onNewNote = {},
+        onAppendNote = {},
+        onAskAi = {},
+        onSearchOasis = {}
+    )
+}

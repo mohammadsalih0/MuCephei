@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mucephei.app.theme.HandwritingTypography
+import com.mucephei.app.ui.intro.swipeTutorialAnchor
 import kotlinx.coroutines.launch
 
 @Composable
@@ -470,12 +472,14 @@ private fun OasisBarContainer(modifier: Modifier, content: @Composable () -> Uni
         Box(
             modifier = modifier
                 .padding(horizontal = 10.dp, vertical = 6.dp)
+                // Reports this pane's position to the swipe tutorial, which blurs it while the tip is showing.
+                .swipeTutorialAnchor(30.dp)
                 .glassCard(cornerRadius = 30.dp, emphasis = 0.7f)
                 .clip(RoundedCornerShape(30.dp))
         ) { content() }
     } else {
         Surface(
-            modifier = modifier,
+            modifier = modifier.swipeTutorialAnchor(24.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             tonalElevation = 6.dp,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -574,5 +578,24 @@ private fun OasisMenuItem(
         leadingIcon = { Icon(icon, contentDescription = null) },
         trailingIcon = trailing?.let { { Icon(it, contentDescription = null) } },
         modifier = if (indent) Modifier.padding(start = 14.dp) else Modifier
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisBarContainerPreview() {
+    OasisBarContainer(
+        modifier = androidx.compose.ui.Modifier,
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisActionButtonPreview() {
+    OasisActionButton(
+        onClick = {},
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        contentDescription = "Preview"
     )
 }

@@ -231,3 +231,16 @@ fun OasisFabCluster(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisFabClusterPreview() {
+    OasisFabCluster(
+        isLoading = false,
+        canGoBack = false,
+        onReload = {},
+        onFindInPage = {},
+        onBack = {},
+        onShare = {}
+    )
+}

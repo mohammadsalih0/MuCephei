@@ -974,7 +974,7 @@ fun Haven(
 
                         if (availableModels.isEmpty()) {
                             Text(
-                                text = "Currently no models are detected. Place .gguf / .bin / .task / .pte files in 'Downloads/Mu Cephei/Models' or choose a file above.",
+                                text = "Currently no models are detected. Place .gguf / .bin / .task / .litertlm files in 'Downloads/Mu Cephei/Models' or choose a file above.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                                 modifier = Modifier.padding(vertical = 4.dp)

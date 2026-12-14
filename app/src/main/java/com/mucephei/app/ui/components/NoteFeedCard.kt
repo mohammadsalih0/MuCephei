@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Delete
@@ -553,3 +554,51 @@ private fun BadgeBoxPreview() {
     }
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun NoteFeedCardPreview() {
+    NoteFeedCard(
+        note = com.mucephei.app.data.model.Note(title = "Preview note", bodyText = "Some placeholder text for the preview."),
+        onClick = {},
+        onReactNote = { _, _ -> },
+        onPinToggled = {},
+        onFavoriteToggled = {},
+        onPrivacyToggled = {},
+        onShare = {},
+        onCopyContent = {},
+        onSelectMultiple = {},
+        onDelete = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun CardActionIconPreview() {
+    CardActionIcon(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        contentDescription = "Preview",
+        accentColor = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ThemedActionButtonPreview() {
+    ThemedActionButton(
+        onClick = {},
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        contentDescription = "Preview"
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ThemedActionTextButtonPreview() {
+    ThemedActionTextButton(
+        onClick = {},
+        text = "Preview",
+        contentDescription = "Preview"
+    )
+}

@@ -176,7 +176,7 @@ private fun InlineImageBlock(
         if (item != null) {
             AsyncImage(
                 model = rememberThumbModel(item.uri, 1080),
-                contentDescription = item.metadata.title ?: "Image",
+                contentDescription = item.metadata.description ?: item.metadata.title ?: "Image",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,4 +211,48 @@ private fun InlineImageBlock(
             }
         }
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SegmentedNoteBodyPreview() {
+    SegmentedNoteBody(
+        value = androidx.compose.ui.text.input.TextFieldValue("Preview"),
+        onValueChange = {},
+        media = listOf(com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = "")),
+        textStyle = androidx.compose.ui.text.TextStyle.Default,
+        accent = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        containerColor = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        placeholder = "Preview",
+        focusRequester = androidx.compose.ui.focus.FocusRequester(),
+        onImageClick = {},
+        onImageLongClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SegmentTextEditorPreview() {
+    SegmentTextEditor(
+        segText = "Preview",
+        caret = 1,
+        textStyle = androidx.compose.ui.text.TextStyle.Default,
+        accent = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        containerColor = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        placeholder = "Preview",
+        onEdit = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun InlineImageBlockPreview() {
+    InlineImageBlock(
+        item = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onClick = {},
+        onLongClick = {},
+        onUp = {},
+        onDown = {},
+        onRemove = {}
+    )
 }

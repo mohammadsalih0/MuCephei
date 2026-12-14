@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import com.mucephei.app.data.model.ThemePreset
 import java.util.Random
@@ -47,8 +48,12 @@ fun ThemeVectorBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            // own render layer: redraws elsewhere (animated layer, scrolling content) never re-record this scene
-            .graphicsLayer()
+            // own render layer: redraws elsewhere (animated layer, scrolling content) never re-record this scene.
+            // Ushiro's scene is thousands of draw calls (chalk, grain, film), so it is also kept as a finished texture:
+            // each frame then costs one textured rectangle instead of a replay of every call.
+            .graphicsLayer(
+                compositingStrategy = if (preset == ThemePreset.USHIRO) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            )
             .drawWithCache {
                 val scene = buildScene(preset, animate)
                 onDrawBehind { scene(this) }

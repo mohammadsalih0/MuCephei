@@ -35,6 +35,7 @@ import com.mucephei.app.data.model.NoteTheme
 import com.mucephei.app.data.model.ThemePreset
 import com.mucephei.app.data.repository.NoteRepository
 import com.mucephei.app.sync.P2pSyncEngine
+import com.mucephei.app.util.AppSession
 import com.mucephei.app.util.preferredHighestRefreshRate
 import kotlinx.coroutines.launch
 
@@ -94,6 +95,15 @@ fun MainPagerContainer(
     // and Haven are composed the first time the user moves towards them. Once a page has been composed it
     // stays composed, so its state (scroll, tabs, chats, an open note) survives swiping away.
     val startedInOasis = incomingOasisRequest != null
+
+    // Started by a link from another app (not the launcher icon): Back with nothing left to go back to leaves the app.
+    LaunchedEffect(Unit) { AppSession.exitOnOasisBack = incomingOasisRequest?.url?.isNotBlank() == true }
+    var seenOasisPage by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.settledPage) {
+        AppSession.page = pagerState.settledPage
+        // Once the person has moved off Oasis themselves they are using the app, so Back is normal again.
+        if (pagerState.settledPage == 2) seenOasisPage = true else if (seenOasisPage) AppSession.exitOnOasisBack = false
+    }
     var capsuleVisited by remember { mutableStateOf(!startedInOasis) }
     var havenVisited by remember { mutableStateOf(!startedInOasis) }
     var oasisVisited by remember { mutableStateOf(startedInOasis) }
@@ -144,6 +154,8 @@ fun MainPagerContainer(
     LaunchedEffect(incomingNoteId) {
         incomingNoteId?.let {
             openNoteId = it
+            // A note opened from a link may arrive while Haven or Oasis is on screen: bring Capsule forward.
+            if (pagerState.currentPage != 0) scope.launch { pagerState.animateScrollToPage(0) }
             onIncomingNoteConsumed()
         }
     }
@@ -167,9 +179,12 @@ fun MainPagerContainer(
             Unit
         }
     }
+    // Lets the swipe tutorial find (and blur) the Oasis bottom toolbar.
+    val swipeTutorialState = remember { com.mucephei.app.ui.intro.SwipeTutorialState() }
     androidx.compose.runtime.CompositionLocalProvider(
         com.mucephei.app.ui.components.LocalCapsuleSwipeGuard provides capsuleSwipeGuard,
-        com.mucephei.app.ui.components.LocalSendToHaven provides sendToHaven
+        com.mucephei.app.ui.components.LocalSendToHaven provides sendToHaven,
+        com.mucephei.app.ui.intro.LocalSwipeTutorial provides swipeTutorialState
     ) {
     Box(
         modifier = Modifier
@@ -333,6 +348,7 @@ fun MainPagerContainer(
         // Two gentle one-time swipe tips (Capsule, then Oasis). They never take touches.
         com.mucephei.app.ui.intro.SwipeTutorialOverlay(
             pagerState = pagerState,
+            state = swipeTutorialState,
             blocked = showIntro,
             noteOpen = openNoteId != null
         )

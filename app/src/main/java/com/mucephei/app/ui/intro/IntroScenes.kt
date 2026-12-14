@@ -531,3 +531,13 @@ private fun DrawScope.palm(x: Float, y: Float, height: Float, clock: Float, phas
         drawPath(frond, Color(0xFF2F7A4B), style = androidx.compose.ui.graphics.drawscope.Stroke(4f, cap = StrokeCap.Round))
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun IntroScenePreview() {
+    IntroScene(
+        kind = SceneKind.CAPSULE,
+        progress = { 0.6f },
+        clock = { 2f }
+    )
+}

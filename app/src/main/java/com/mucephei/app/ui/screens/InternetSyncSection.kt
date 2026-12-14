@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -502,4 +503,43 @@ private fun rememberInviteImporter(onText: (String) -> Unit, onProblem: (String)
             }
         )
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun InternetSyncSectionPreview() {
+    val engine = com.mucephei.app.util.PreviewFakes.p2pEngine()
+    InternetSyncSection(
+        p2pEngine = engine,
+        link = com.mucephei.app.util.PreviewFakes.internetLink(engine),
+        onDismiss = {},
+        onOpenLiveCanvas = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun Icon24Preview() {
+    Icon24(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        tint = androidx.compose.ui.graphics.Color(0xFFE8A25C)
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun InviteQrPreview() {
+    InviteQr(
+        invite = "Preview",
+        shareTitle = "Preview",
+        onInfo = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ImportButtonsPreview() {
+    ImportButtons(
+        importer = InviteImporter({}, {}, {})
+    )
 }

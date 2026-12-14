@@ -15,8 +15,8 @@ class ThemePreferences(context: Context) {
 
     companion object {
         /** What a freshly imported wallpaper starts with (the user can still change both afterwards). */
-        const val DEFAULT_WALLPAPER_BLUR_DP = 7f
-        const val DEFAULT_WALLPAPER_ALPHA = 0.35f
+        const val DEFAULT_WALLPAPER_BLUR_DP = 0f
+        const val DEFAULT_WALLPAPER_ALPHA = 0f
 
         private const val KEY_PRESET = "theme_preset"
         private const val KEY_CUSTOM_THEME_JSON = "custom_theme_json"

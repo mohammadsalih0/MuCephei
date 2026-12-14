@@ -171,7 +171,7 @@ private fun PhotoTile(
                 .crossfade(false)
                 .size(480, 480)
                 .build(),
-            contentDescription = "Photo",
+            contentDescription = photo.metadata.description ?: "Photo",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -282,3 +282,41 @@ private fun PhotoStripPreview() {
     PhotoStrip(photos = emptyList(), grid = false, onPhotoClick = null)
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RowPhotosPreview() {
+    RowPhotos(
+        photos = listOf(com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = "")),
+        onPhotoClick = {},
+        modifier = androidx.compose.ui.Modifier
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun GridPhotosPreview() {
+    GridPhotos(
+        photos = listOf(com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = "")),
+        onPhotoClick = {},
+        modifier = androidx.compose.ui.Modifier
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun PhotoTilePreview() {
+    PhotoTile(
+        photo = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onPhotoClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun VideoTilePreview() {
+    VideoTile(
+        video = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onVideoClick = {}
+    )
+}

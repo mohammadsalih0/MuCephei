@@ -44,6 +44,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Crop
@@ -777,3 +778,49 @@ private fun GlassPhotoViewerPreview() {
     )
 }
 
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ViewerRoundButtonPreview() {
+    ViewerRoundButton(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        description = "Preview",
+        glow = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        glow2 = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ViewerActionPreview() {
+    ViewerAction(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        label = "Preview",
+        tint = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ZoomableViewerImagePreview() {
+    ZoomableViewerImage(
+        uri = "https://example.com",
+        glow = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onZoomChanged = {},
+        onTap = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun CropEditorPreview() {
+    CropEditor(
+        media = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        glow = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        glow2 = androidx.compose.ui.graphics.Color(0xFFE8A25C),
+        onCancel = {},
+        onDone = {}
+    )
+}

@@ -89,3 +89,11 @@ fun WebSearchToggle(scope: String, modifier: Modifier = Modifier) {
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun WebSearchTogglePreview() {
+    WebSearchToggle(
+        scope = "Preview"
+    )
+}

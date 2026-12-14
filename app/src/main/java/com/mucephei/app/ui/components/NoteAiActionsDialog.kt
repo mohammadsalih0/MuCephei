@@ -565,3 +565,23 @@ fun AiActionsButton(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun NoteAiActionsDialogPreview() {
+    NoteAiActionsDialog(
+        notes = listOf(com.mucephei.app.data.model.Note(title = "Preview note", bodyText = "Some placeholder text for the preview.")),
+        scopeLabel = "Preview",
+        onApply = {},
+        onDismiss = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AiActionsButtonPreview() {
+    AiActionsButton(
+        visible = true,
+        onClick = {}
+    )
+}

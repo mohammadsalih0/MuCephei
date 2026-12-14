@@ -1,3 +1,23 @@
+# Local machine and secrets: never commit these
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Build output
+/build/
+/app/build/
+.gradle/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Stray archives
+*.zip
+ 
+###################
 # Miscellaneous
 *.class
 *.log
@@ -113,3 +133,4 @@ Thumbs.db
 cicd.md
 dis.md
 components.md
+

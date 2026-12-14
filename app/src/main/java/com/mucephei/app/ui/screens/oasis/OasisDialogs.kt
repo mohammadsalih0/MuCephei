@@ -52,6 +52,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -958,4 +959,142 @@ private fun treeUriToPath(uri: android.net.Uri): String? {
     } catch (e: Exception) {
         null
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisLinkRowPreview() {
+    OasisLinkRow(
+        title = "Preview",
+        url = "https://example.com",
+        onClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisEmptyStatePreview() {
+    OasisEmptyState(
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        message = "Preview"
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AiActionsDialogPreview() {
+    AiActionsDialog(
+        selectedText = "Preview",
+        onDismiss = {},
+        onSaveAsNote = {},
+        onSendToHaven = {},
+        onSummarize = {},
+        onDefine = {},
+        onExplain = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun TabsSwitcherDialogPreview() {
+    TabsSwitcherDialog(
+        tabsList = listOf(com.mucephei.app.ui.screens.oasis.BrowserTab(url = "https://example.com", title = "Example"), com.mucephei.app.ui.screens.oasis.BrowserTab()),
+        activeTabId = "preview-id",
+        onDismiss = {},
+        onNewTab = {},
+        onSelectTab = {},
+        onCloseTab = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun ClearBrowsingDataDialogPreview() {
+    ClearBrowsingDataDialog(
+        onDismiss = {},
+        onConfirmClear = { _, _, _, _ -> }
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun HistoryDialogPreview() {
+    HistoryDialog(
+        historyList = listOf(com.mucephei.app.ui.screens.oasis.HistoryItem(url = "https://example.com", title = "Example")),
+        onDismiss = {},
+        onItemClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun BookmarksDialogPreview() {
+    BookmarksDialog(
+        bookmarksList = listOf(com.mucephei.app.ui.screens.oasis.BookmarkItem(url = "https://example.com", title = "Example")),
+        onDismiss = {},
+        onItemClick = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun DownloadManagerDialogPreview() {
+    DownloadManagerDialog(
+        downloadsList = listOf(com.mucephei.app.ui.screens.oasis.BrowserDownloadItem(url = "https://example.com/file.pdf", fileName = "file.pdf", mimeType = "application/pdf", progress = 40, destinationPath = "")),
+        onDismiss = {},
+        onWallpaperSet = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SettingsGroupPreview() {
+    SettingsGroup(
+        title = "Preview",
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        summary = "Preview",
+        expanded = true,
+        onToggle = {},
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MoreTogglePreview() {
+    MoreToggle(
+        open = true,
+        onToggle = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun BrowserSettingsDialogPreview() {
+    BrowserSettingsDialog(
+        customDownloadDir = "Preview",
+        onDownloadDirChange = {},
+        customExtensionsStr = "Preview",
+        onExtensionsChange = {},
+        autoShowDownloadsMode = "Preview",
+        onAutoShowModeChange = {},
+        onOpenClearData = {},
+        disabledForever = false,
+        onDisabledForeverChange = {},
+        orientation = "Preview",
+        onOrientationChange = {},
+        transparency = 0.5f,
+        onTransparencyChange = {},
+        sizePreset = "Preview",
+        onSizePresetChange = {},
+        autoPopup = false,
+        onAutoPopupChange = {},
+        suppressOnPageLoad = false,
+        onSuppressOnPageLoadChange = {},
+        functionOrderStr = "Preview",
+        onFunctionOrderChange = {},
+        disabledFunctionsStr = "Preview",
+        onDisabledFunctionsChange = {},
+        onDismiss = {}
+    )
 }

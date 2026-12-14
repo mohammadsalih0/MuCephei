@@ -425,3 +425,12 @@ private fun shareVideo(context: Context, media: MediaItem) {
         Toast.makeText(context, "Couldn't share this video", Toast.LENGTH_SHORT).show()
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun VideoPlayerDialogPreview() {
+    VideoPlayerDialog(
+        mediaItem = com.mucephei.app.data.model.MediaItem(type = com.mucephei.app.data.model.MediaItemType.PHOTO, uri = ""),
+        onDismiss = {}
+    )
+}

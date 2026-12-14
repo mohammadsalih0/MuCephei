@@ -178,3 +178,16 @@ private fun DrawScope.hand(tip: Offset, dp: Float, tilt: Float, alpha: Float) {
         shape(Offset(tip.x - 5f * dp, tip.y - 1f * dp), Size(10f * dp, 32f * dp), 5f * dp)
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SwipeHandHintPreview() {
+    SwipeHandHint(
+        visible = true,
+        title = "Preview",
+        subtitle = "Preview",
+        leftLabel = "Preview",
+        rightLabel = "Preview",
+        trackLabel = "Preview"
+    )
+}

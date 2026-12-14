@@ -177,3 +177,16 @@ fun BoxScope.MovableFloating(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MovableFloatingPreview() {
+    androidx.compose.foundation.layout.Box {
+        MovableFloating(
+            prefsKey = "Preview",
+            alignment = androidx.compose.ui.Alignment.Center,
+            basePadding = androidx.compose.foundation.layout.PaddingValues(androidx.compose.ui.unit.Dp(0f)),
+            content = {}
+        )
+    }
+}

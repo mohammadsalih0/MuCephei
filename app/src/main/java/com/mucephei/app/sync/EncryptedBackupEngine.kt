@@ -89,6 +89,7 @@ class EncryptedBackupEngine(
     /**
      * Exports all notes, app settings, Haven AI state, Oasis browser state, custom wallpapers, media blobs, drawings, audio, connection profiles, VPN profiles, and WebView persistent data into a .mucephi archive.
      */
+    @Deprecated("Legacy V2 writer/restorer. Not used by the app. Reading old archives is done by LegacyBackupReader; restoring by BackupEngine.")
     suspend fun exportArchive(destinationFile: File, password: CharArray?, encrypt: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         try {
             val notes = noteDao.getNotesModifiedSince(sinceTimestamp = 0L)
@@ -302,6 +303,7 @@ class EncryptedBackupEngine(
     /**
      * Restores archive with support for selective restore modes (ALL, SETTINGS_ONLY, WALLPAPER_ONLY).
      */
+    @Deprecated("Legacy V2 writer/restorer. Not used by the app. Reading old archives is done by LegacyBackupReader; restoring by BackupEngine.")
     suspend fun restoreArchive(
         archiveFile: File,
         password: CharArray?,

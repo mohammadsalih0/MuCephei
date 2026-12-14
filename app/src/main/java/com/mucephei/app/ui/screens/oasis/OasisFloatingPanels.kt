@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.StickyNote2
@@ -386,4 +387,38 @@ fun OasisHavenPanel(repository: NoteRepository, onClose: () -> Unit) {
         val localPager = rememberPagerState(initialPage = 1, pageCount = { 3 })
         Haven(pagerState = localPager, repository = repository)
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisPanelShellPreview() {
+    OasisPanelShell(
+        title = "Preview",
+        subtitle = "Preview",
+        icon = androidx.compose.material.icons.Icons.Default.Add,
+        heightFraction = 0.5f,
+        handlesBottomInsets = false,
+        onClose = {},
+        content = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisNotesPanelPreview() {
+    OasisNotesPanel(
+        repository = com.mucephei.app.util.PreviewFakes.repository(),
+        editingId = null,
+        onEditingIdChange = {},
+        onClose = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisHavenPanelPreview() {
+    OasisHavenPanel(
+        repository = com.mucephei.app.util.PreviewFakes.repository(),
+        onClose = {}
+    )
 }

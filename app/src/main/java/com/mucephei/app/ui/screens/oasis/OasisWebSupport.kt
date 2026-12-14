@@ -118,6 +118,17 @@ URL.revokeObjectURL=function(u){var a=arguments;setTimeout(function(){try{orv.ap
 })();"""
 
 /**
+ * Runs in every page before its own scripts. Passkeys are switched off in this browser (see the WebView settings in
+ * Oasis.kt), so pages are told no platform authenticator exists. Sites such as Facebook then skip the
+ * "Use face scan, fingerprint or screen lock" step and offer a password instead of starting a WebAuthn request.
+ */
+const val PASSKEY_OFF_JS = """(function(){try{var P=window.PublicKeyCredential;if(!P)return;
+var no=function(){return Promise.resolve(false);};
+try{P.isUserVerifyingPlatformAuthenticatorAvailable=no;}catch(e){}
+try{P.isConditionalMediationAvailable=no;}catch(e){}
+})();"""
+
+/**
  * Reads the blob at [url] inside the page and sends it back through OasisBlob in pieces of 768 KB (a multiple of
  * three bytes, so the base64 of each piece stands alone). [url], [token] and [mime] are cleaned first: they are
  * placed inside quotes in a script.
@@ -226,6 +237,9 @@ class OasisHost {
     // Blob downloads waiting for the page's answer
     val blobTokens = ConcurrentHashMap<String, Long>()
 
+    // One-time offer to turn on an autofill service (fingerprint / face sign-in through the system)
+    var autofillHint by mutableStateOf(false)
+
     /** Leaves nothing hanging when the browser goes away: pending pickers, prompts and fullscreen video. */
     fun release() {
         try { fileCallback?.onReceiveValue(null) } catch (_: Exception) { }
@@ -236,6 +250,7 @@ class OasisHost {
         exitFullscreen()
         linkUrl = null
         findOpen = false
+        autofillHint = false
     }
 }
 
@@ -372,6 +387,19 @@ fun OasisHostOverlays(
         }
     }
 
+    // ---- Offer to turn on autofill (one time) ----
+    if (host.autofillHint) {
+        GlassConfirmDialog(
+            title = "Sign in faster with fingerprint or face",
+            message = "Turn on an autofill service (for example Google) and Android will fill saved passwords into " +
+                "sign-in pages after a fingerprint or face check. Passkeys are not available in this browser.",
+            confirmLabel = "Open settings",
+            destructive = false,
+            onConfirm = { host.autofillHint = false; OasisAutofill.openSettings(context) },
+            onDismiss = { host.autofillHint = false }
+        )
+    }
+
     // ---- Link menu ----
     host.linkUrl?.let { url ->
         fun close() { host.linkUrl = null }
@@ -431,6 +459,46 @@ fun openExternally(context: Context, url: String) {
         Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show()
     }
 }
+
+/**
+ * Biometric sign-in for websites goes through the system autofill service (for example Google Password Manager,
+ * which can require fingerprint / face before it fills a saved password). Passkeys are not available in this
+ * browser, so this is the way a fingerprint or face check reaches a login form.
+ */
+object OasisAutofill {
+    private const val PREFS = "oasis_browser_prefs"
+    private const val KEY_HINT_SHOWN = "autofill_hint_shown"
+
+    /** True when the phone supports autofill and the user has an autofill service switched on. */
+    fun serviceEnabled(c: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 26) return true // nothing we could offer; stay quiet
+        return try {
+            val m = c.getSystemService(android.view.autofill.AutofillManager::class.java)
+            m == null || !m.isAutofillSupported || m.hasEnabledAutofillServices()
+        } catch (_: Throwable) { true }
+    }
+
+    fun hintAlreadyShown(c: Context) =
+        c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HINT_SHOWN, false)
+
+    fun markHintShown(c: Context) =
+        c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HINT_SHOWN, true).apply()
+
+    /** Opens the system screen where the autofill service is chosen. */
+    fun openSettings(c: Context) {
+        try {
+            c.startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + c.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            Toast.makeText(c, "Open Settings \u203a Passwords & accounts \u203a Autofill service", Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+/** JS: does the page currently show a password field? (answers "true" or "false") */
+const val HAS_PASSWORD_FIELD_JS = "(function(){try{return !!document.querySelector('input[type=password]');}catch(e){return false;}})()"
 
 /** The find-in-page bar: search box, match counter, previous / next / close. */
 @Composable
@@ -517,3 +585,26 @@ fun imageUnderFingerJs(x: Float, y: Float): String =
         "var bg=getComputedStyle(e).backgroundImage;" +
         "if(bg&&bg!=='none'){var m=/url\\([\"']?([^\"')]+)[\"']?\\)/.exec(bg);if(m)return new URL(m[1],document.baseURI).href;}" +
         "}}catch(err){}return '';})(" + x + "," + y + ")"
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisHostOverlaysPreview() {
+    OasisHostOverlays(
+        host = OasisHost(),
+        onOpenLinkHere = {},
+        onOpenLinkInNewTab = {},
+        onSaveLinkToNote = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun OasisFindBarPreview() {
+    OasisFindBar(
+        host = OasisHost(),
+        onQueryChange = {},
+        onNext = {},
+        onPrevious = {},
+        onClose = {}
+    )
+}

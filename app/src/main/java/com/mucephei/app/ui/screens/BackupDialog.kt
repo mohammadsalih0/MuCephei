@@ -35,6 +35,7 @@ import com.mucephei.app.sync.backup.BackupOptions
 import com.mucephei.app.sync.backup.BackupReport
 import com.mucephei.app.sync.backup.CrashGuard
 import com.mucephei.app.sync.backup.CrashReport
+import com.mucephei.app.sync.backup.LegacyBackupReader
 import com.mucephei.app.sync.backup.RecoveryAction
 import com.mucephei.app.sync.backup.RestoreOptions
 import com.mucephei.app.sync.backup.RestoreStrategy
@@ -87,11 +88,35 @@ fun BackupDialog(engine: BackupEngine, onDismiss: () -> Unit) {
     var keysPassword by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<BackupReport?>(null) }
     var snapshots by remember { mutableStateOf(engine.snapshots()) }
+    // Older (V1/V2) archives: read by the legacy reader, restored by the normal engine.
+    var legacyMode by remember { mutableStateOf(false) }
+    var legacySummary by remember { mutableStateOf<String?>(null) }
 
     fun analyze(file: File, password: String?) {
         busy = "Reading the backup"
         scope.launch {
             try {
+                if (legacyMode) {
+                    // The legacy reader only reads. It writes a clean plain copy into the cache; the normal engine
+                    // then analyses and restores that copy with its usual safety rules.
+                    val clean = File(context.cacheDir, "restore_legacy_clean.mucephei")
+                    val lr = withContext(Dispatchers.IO) { LegacyBackupReader.read(file, password?.toCharArray(), clean) }
+                    legacySummary = null
+                    when (lr.state) {
+                        LegacyBackupReader.State.OK -> {
+                            if (file != clean) file.delete()
+                            incoming = clean
+                            legacySummary = lr.summary()
+                            val r = engine.analyze(clean, null)
+                            analysis = r
+                            r.manifest?.let { m -> restoreModules = m.modules.keys.mapNotNull { k -> runCatching { BackupModule.valueOf(k) }.getOrNull() }.toSet().ifEmpty { BackupModule.values().toSet() } }
+                        }
+                        LegacyBackupReader.State.NEEDS_PASSWORD -> analysis = AnalyzeResult(ArchiveState.NEEDS_PASSWORD, true)
+                        LegacyBackupReader.State.WRONG_PASSWORD -> analysis = AnalyzeResult(ArchiveState.WRONG_PASSWORD, true, message = lr.message)
+                        else -> analysis = AnalyzeResult(ArchiveState.CORRUPT, false, message = lr.message ?: "The file could not be read")
+                    }
+                    return@launch
+                }
                 val r = engine.analyze(file, password?.toCharArray())
                 analysis = r
                 r.manifest?.let { m -> restoreModules = m.modules.keys.mapNotNull { k -> runCatching { BackupModule.valueOf(k) }.getOrNull() }.toSet().ifEmpty { BackupModule.values().toSet() } }
@@ -282,6 +307,18 @@ fun BackupDialog(engine: BackupEngine, onDismiss: () -> Unit) {
 
         // ── Restore ──
         GlassSection(title = "Restore", icon = Icons.Rounded.Download, description = "You see what is inside before anything changes.") {
+            GlassSwitchRow(
+                title = "Older backup (V1 or V2)",
+                subtitle = "Use the legacy reader to open it. It only reads; the current engine decides how to restore, with a safety snapshot and your choice of merge or replace.",
+                checked = legacyMode,
+                onCheckedChange = { on ->
+                    if (busy == null) {
+                        incoming?.delete()
+                        incoming = null; analysis = null; unlockPassword = ""; legacySummary = null
+                        legacyMode = on
+                    }
+                }
+            )
             GlassButton(
                 text = if (incoming == null) "Choose a backup file" else "Choose a different file",
                 icon = Icons.Rounded.Download,
@@ -322,6 +359,7 @@ fun BackupDialog(engine: BackupEngine, onDismiss: () -> Unit) {
                             },
                             style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                         )
+                        legacySummary?.let { Text(it, style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)) }
                         val present = m?.modules?.keys?.mapNotNull { k -> runCatching { BackupModule.valueOf(k) }.getOrNull() }?.toSet() ?: BackupModule.values().toSet()
                         (if (a.legacy) BackupModule.values().toList() else BackupModule.values().filter { it in present }).forEach { mod ->
                             val info = m?.modules?.get(mod.name)
@@ -519,4 +557,31 @@ fun RestoreReportDialog(onDismiss: () -> Unit) {
         lines("skipped").forEach { Text("\u2022 $it", style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)) }
         lines("failed").forEach { Text("\u2717 $it", style = HandwritingTypography.labelMedium, color = Color(0xFFFF8A80)) }
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun BackupDialogPreview() {
+    BackupDialog(
+        engine = com.mucephei.app.util.PreviewFakes.backupEngine(),
+        onDismiss = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun CrashRecoveryDialogPreview() {
+    CrashRecoveryDialog(
+        report = com.mucephei.app.sync.backup.CrashReport(time = 0L, kind = com.mucephei.app.sync.backup.CrashKind.UNKNOWN, summary = "The app closed unexpectedly.", technical = "Preview", startupFailures = 1, recentRestore = false, autoFixed = emptyList(), suggestions = listOf(com.mucephei.app.sync.backup.RecoveryAction.RESET_SETTINGS)),
+        engine = com.mucephei.app.util.PreviewFakes.backupEngine(),
+        onDismiss = {}
+    )
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun RestoreReportDialogPreview() {
+    RestoreReportDialog(
+        onDismiss = {}
+    )
 }

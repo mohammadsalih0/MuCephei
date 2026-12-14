@@ -73,7 +73,11 @@ object PaletteEngine {
             ThemePreset.STARRY_NIGHT -> starryNightColorScheme()
             ThemePreset.SUNRISE, ThemePreset.SUNSET, ThemePreset.DUSK, ThemePreset.BLUE_HOUR,
             ThemePreset.DAYLIGHT, ThemePreset.NIGHT, ThemePreset.OASIS, ThemePreset.SPRING, ThemePreset.SANDS,
-            ThemePreset.TOWERING_SANDS, ThemePreset.WINTER, ThemePreset.AURORA, ThemePreset.FIREFLIES, ThemePreset.FARMHOUSE ->
+            ThemePreset.TOWERING_SANDS, ThemePreset.WINTER, ThemePreset.AURORA, ThemePreset.FIREFLIES, ThemePreset.FARMHOUSE,
+            ThemePreset.USHIRO,
+            ThemePreset.LIQUID_JADE, ThemePreset.MIDNIGHT_INK, ThemePreset.LAVENDER_HAZE, ThemePreset.TIDEPOOL,
+            ThemePreset.ROSE_SMOKE, ThemePreset.HONEY_DUSK, ThemePreset.SLATE_MIST, ThemePreset.OPAL_DRIFT,
+            ThemePreset.PEARL_MILK ->
                 DayThemes.of(effectivePreset)?.scheme ?: desertDawnColorScheme()
             ThemePreset.CUSTOM_IMAGE -> {
                 if (theme != null) buildCustomColorScheme(theme, isSystemDark, glassifyEnabled)

@@ -235,3 +235,9 @@ fun MuCepheiStarAnimation(modifier: Modifier = Modifier, animate: Boolean = true
 }
 
 private fun Float.mod(n: Float): Float = ((this % n) + n) % n
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun MuCepheiStarAnimationPreview() {
+    MuCepheiStarAnimation()
+}

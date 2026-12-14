@@ -552,3 +552,9 @@ private fun GlassPillPreview() {
 }
 
 
+
+@androidx.compose.ui.tooling.preview.Preview(showBackground = true, widthDp = 360, heightDp = 780)
+@Composable
+private fun GlassBackdropUshiroPreview() {
+    GlassBackdrop(preset = ThemePreset.USHIRO, colorScheme = androidx.compose.material3.darkColorScheme())
+}

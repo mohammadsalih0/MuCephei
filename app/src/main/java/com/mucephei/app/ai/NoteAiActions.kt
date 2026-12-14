@@ -82,7 +82,9 @@ object NoteAiRunner {
                     "formatting (keep line breaks, lists and checklists). Output only the corrected note."
             NoteAiAction.FACT_CHECK ->
                 "Fact-check the $what below. List the main factual claims and mark each one as Supported, Disputed or " +
-                    "Unverifiable, with a one-line reason. Do not invent sources. Be brief."
+                    "Unverifiable, with a one-line reason. Judge each claim with the web context when there is one and with " +
+                    "your own general knowledge otherwise; use Unverifiable only when neither can confirm or refute it. " +
+                    "Do not invent sources. Be brief."
             NoteAiAction.TAGS ->
                 "Suggest 3 to 6 short tags for the note below. Use one or two lowercase words per tag. " +
                     "Output only the tags on one line, separated by commas, with no numbering and no other words. " +
@@ -98,7 +100,10 @@ object NoteAiRunner {
             NoteAiAction.POLISH ->
                 "Rewrite the note below in a clear, polished, professional tone without changing the facts. " +
                     "Output only the rewritten note."
-            NoteAiAction.CUSTOM -> "Do what the user asks, using the $what below as your material."
+            NoteAiAction.CUSTOM ->
+                "Do what the user asks, using the $what below as your main material. If the $what does not contain " +
+                    "what is needed, use your own general knowledge to complete the task instead of saying the " +
+                    "$what lacks the information, and make clear which parts come from outside the $what."
         }
     }
 

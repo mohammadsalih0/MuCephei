@@ -6,21 +6,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,14 +41,14 @@ object SwipeTips {
 }
 
 private const val SHOW_DELAY_MS = 1800L
-private const val SHOW_FOR_MS = 9000L
+private const val SHOW_FOR_MS = 12000L
 
 /**
- * Two gentle, one-time hints that teach the swipes between the three screens:
- *  1. On Capsule: swipe left or right to reach Haven or Oasis.
- *  2. On Oasis: swipe across the address bar to reach Capsule or Haven.
+ * Two gentle, one-time tutorials that teach the swipes between the three screens (visuals in SwipeTutorialUi.kt):
+ *  1. On Capsule: the screen dims, glass half circles pulse at both edges and a hand slides left and right.
+ *  2. On Oasis: everything but the bottom toolbar dims, the toolbar is blurred, and the hand slides along it.
  *
- * They are only suggestions. The hint cards never take touches, the app underneath stays fully usable, and a
+ * They are only suggestions. The overlays never take touches, the app underneath stays fully usable, and a
  * card disappears by itself after a few seconds or the moment the user starts swiping on their own. A tip is
  * remembered as seen once it has been shown (or once the user has swiped without needing it), and then never returns.
  *
@@ -62,6 +59,7 @@ private const val SHOW_FOR_MS = 9000L
 @Composable
 fun SwipeTutorialOverlay(
     pagerState: PagerState,
+    state: SwipeTutorialState,
     blocked: Boolean = false,
     noteOpen: Boolean = false
 ) {
@@ -113,25 +111,26 @@ fun SwipeTutorialOverlay(
         oasisDone = true
     }
 
+    // While the Oasis tip is up the toolbar is blurred (instead of dimmed); the toolbar reads this flag.
+    LaunchedEffect(showOasis) { state.oasisBarBlurred = showOasis }
+    DisposableEffect(state) { onDispose { state.oasisBarBlurred = false } }
+
     // No pointer handling anywhere in here, so every touch falls straight through to the app below.
-    Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        SwipeHandHint(
-            visible = showCapsule,
-            title = "Swipe to travel",
-            subtitle = "Slide left or right to switch screens",
-            leftLabel = "Haven",
-            rightLabel = "Oasis",
-            trackLabel = "swipe",
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp)
-        )
-        SwipeHandHint(
+    Box(modifier = Modifier.fillMaxSize()) {
+        CapsuleSwipeTutorial(visible = showCapsule)
+        OasisSwipeTutorial(
             visible = showOasis,
-            title = "Swipe the address bar",
-            subtitle = "Slide it sideways to leave the browser",
-            leftLabel = "Capsule",
-            rightLabel = "Haven",
-            trackLabel = "example.com",
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp)
+            barBounds = state.oasisBarBounds,
+            barCorner = state.oasisBarCorner
         )
     }
+}
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun SwipeTutorialOverlayPreview() {
+    SwipeTutorialOverlay(
+        pagerState = androidx.compose.foundation.pager.rememberPagerState { 3 },
+        state = com.mucephei.app.ui.intro.SwipeTutorialState()
+    )
 }

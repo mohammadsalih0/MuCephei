@@ -19,6 +19,12 @@ class MuCepheiApplication : Application(), ImageLoaderFactory {
     val p2pSyncEngine by lazy { P2pSyncEngine(database.noteDao(), repository.mediaDirectory, context = this) }
     val backupEngine by lazy { com.mucephei.app.sync.backup.BackupEngine(this, database, repository.mediaDirectory) }
 
+    /**
+     * Opened once the launch-time restore and repair steps below are done. The Link API's ContentProvider waits on it,
+     * because a provider is created before this class's onCreate and must not touch the database before that work.
+     */
+    val linkReady = java.util.concurrent.CountDownLatch(1)
+
     /** Things that were repaired automatically at launch (shown in the crash-recovery dialog). */
     @Volatile
     var startupFixes: List<String> = emptyList()
@@ -50,6 +56,8 @@ class MuCepheiApplication : Application(), ImageLoaderFactory {
         startupFixes = com.mucephei.app.sync.backup.CrashGuard.autoRepair(this)
         // Adult-site block list: reads the saved list and refreshes it weekly, on its own background thread.
         com.mucephei.app.safety.AdultHostFilter.init(this)
+        // Restore and repair are finished: linked apps may now talk to the Link API.
+        linkReady.countDown()
         // Asynchronously warm up database and Coil image loader on Dispatchers.IO
         CoroutineScope(Dispatchers.IO).launch {
             try {

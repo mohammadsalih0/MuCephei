@@ -182,6 +182,8 @@ fun NoteDetailScreen(
     }
 
     var currentNote by remember { mutableStateOf(Note(title = "", bodyText = "")) }
+    // True once this note was loaded from the journal (as opposed to a brand-new one that has never been saved).
+    var existedBefore by remember { mutableStateOf(false) }
     var showAiActions by remember { mutableStateOf(false) }
     var previewMode by remember { mutableStateOf(false) }
     val noteScroll = rememberScrollState()
@@ -334,15 +336,28 @@ fun NoteDetailScreen(
         }
     }
 
-    // Auto-save on system back button press
-    androidx.activity.compose.BackHandler(enabled = backEnabled) {
+    // Saves and leaves. A brand-new note with no title, no text and no media (or drawing) is an accidental tap on
+    // "add note": it is simply discarded, never written to the journal and never synced. A note that already
+    // lives in the journal is always saved, so clearing one out is still a normal edit.
+    fun closeNote() {
         rasterizeAndSaveDrawingsNow()
+        val blankNewNote = !existedBefore &&
+            currentNote.title.isBlank() &&
+            currentNote.bodyText.isBlank() &&
+            currentNote.media.isEmpty()
+        if (blankNewNote) {
+            onBack()
+            return
+        }
         scope.launch {
             repository.saveNote(currentNote)
             p2pEngine.broadcastNoteDelta(currentNote)
             onBack()
         }
     }
+
+    // Auto-save on system back button press
+    androidx.activity.compose.BackHandler(enabled = backEnabled) { closeNote() }
 
     // While text is selected, dragging must extend the selection, never turn into a page swipe.
     val selecting = !bodyTfv.selection.collapsed
@@ -385,6 +400,7 @@ fun NoteDetailScreen(
             val loaded = repository.getNoteById(noteId)
             if (loaded != null) {
                 currentNote = loaded
+                existedBefore = true
             } else {
                 // Brand-new note opened from inside a folder starts in that folder.
                 repository.consumePendingNewNoteFolder()?.let { f ->
@@ -678,14 +694,7 @@ fun NoteDetailScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = {
-                        rasterizeAndSaveDrawingsNow()
-                        scope.launch {
-                            repository.saveNote(currentNote)
-                            p2pEngine.broadcastNoteDelta(currentNote)
-                            onBack()
-                        }
-                    }) {
+                    IconButton(onClick = { closeNote() }) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
@@ -1024,7 +1033,7 @@ fun NoteDetailScreen(
                                             .size(360, 360)
                                             .crossfade(true)
                                             .build(),
-                                        contentDescription = "Gallery image",
+                                        contentDescription = img.metadata.description ?: "Gallery image",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(104.dp)

@@ -68,7 +68,7 @@ import java.net.URL
  * - Address bar click selects entire address by default, backspace delete, and clear "x"
  * - Dynamic Search vs Go button and keyboard Enter navigation
  * - Scroll down expands vertically (top system bar disappears and browser claims space)
- * - Direct model file downloads (.task, .bin, .gguf, .litertlm, .pte) into Downloads/Mu Cephei/Models
+ * - Direct model file downloads (.task, .bin, .gguf, .litertlm) into Downloads/Mu Cephei/Models
  * - Comprehensive clearing of history, passwords, downloads, cache, and cookies
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -627,6 +627,10 @@ fun Oasis(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
+                // Lets the system autofill service (and its fingerprint / face check) fill sign-in forms.
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES
+                }
                 isVerticalScrollBarEnabled = true
                 isHorizontalScrollBarEnabled = true
 
@@ -788,12 +792,15 @@ fun Oasis(
                         host.mobileUa = userAgentString
                         host.desktopUa = desktopUserAgent(userAgentString)
                     }
-                    // Passkeys: lets pages use WebAuthn through the system credential manager. Older WebView versions
-                    // lack the feature, so it is only switched on where it exists.
+                    // Passkeys are deliberately OFF. WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER is meant for privileged
+                    // browsers; in an ordinary app the system Credential Manager can refuse the request, and the
+                    // resulting exception is thrown inside Chromium's native code (JniAndroid$UncaughtException),
+                    // which kills the whole app process (onRenderProcessGone cannot catch it). Sites fall back to
+                    // password / "Try another way" instead. See PASSKEY_OFF_JS below.
                     try {
                         if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_AUTHENTICATION)) {
                             androidx.webkit.WebSettingsCompat.setWebAuthenticationSupport(
-                                this, androidx.webkit.WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                                this, androidx.webkit.WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_NONE
                             )
                         }
                     } catch (_: Throwable) { }
@@ -817,6 +824,8 @@ fun Oasis(
                 try {
                     if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                         androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, BLOB_HOOK_JS, setOf("*"))
+                        // Tell pages there is no passkey / platform authenticator, so they do not offer the prompt.
+                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, PASSKEY_OFF_JS, setOf("*"))
                     }
                 } catch (_: Throwable) { }
 
@@ -924,6 +933,7 @@ fun Oasis(
                     override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                         super.onPageStarted(view, url, favicon)
                         view?.evaluateJavascript(BLOB_HOOK_JS, null)
+                        view?.evaluateJavascript(PASSKEY_OFF_JS, null)
                         view?.evaluateJavascript("(function(){if(window.__oasisScrollHook)return;window.__oasisScrollHook=true;var t=0;window.addEventListener('scroll',function(){var n=Date.now();if(n-t>80){t=n;try{OasisScroll.s();}catch(e){}}},true);})();", null)
                         if (toolbarSuppressOnPageLoad) {
                             selectedTextToolbarVisible = false
@@ -964,6 +974,17 @@ fun Oasis(
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
+                        // First sign-in page seen with no autofill service on: offer to turn one on, once.
+                        if (tab.id == activeTabId && !host.autofillHint &&
+                            !OasisAutofill.hintAlreadyShown(context) && !OasisAutofill.serviceEnabled(context)
+                        ) {
+                            view?.evaluateJavascript(HAS_PASSWORD_FIELD_JS) { r ->
+                                if (r == "true" && !host.autofillHint && !OasisAutofill.hintAlreadyShown(context)) {
+                                    OasisAutofill.markHintShown(context)
+                                    host.autofillHint = true
+                                }
+                            }
+                        }
                         view?.evaluateJavascript("(function(){if(window.__oasisScrollHook)return;window.__oasisScrollHook=true;var t=0;window.addEventListener('scroll',function(){var n=Date.now();if(n-t>80){t=n;try{OasisScroll.s();}catch(e){}}},true);})();", null)
                         if (!scrollRestored && tab.scrollY > 0) {
                             val y = tab.scrollY
@@ -1187,7 +1208,7 @@ fun Oasis(
                     class PageOnly(message: String) : java.io.IOException(message)
                     fun isModel(n: String): Boolean {
                         val l = n.lowercase()
-                        return l.endsWith(".task") || l.endsWith(".bin") || l.endsWith(".gguf") || l.endsWith(".litertlm") || l.endsWith(".pte")
+                        return l.endsWith(".task") || l.endsWith(".bin") || l.endsWith(".gguf") || l.endsWith(".litertlm")
                     }
                     fun dirFor(n: String): File = writableDir(
                         if (isModel(n)) {
@@ -1475,6 +1496,11 @@ fun Oasis(
                 // A pop-up (login / authorize window) with nothing to go back to: close it and return to the tab
                 // that opened it, instead of leaving Oasis.
                 windowCloser.value(activeTabId)
+            } else if (com.mucephei.app.util.AppSession.exitOnOasisBack) {
+                // Opened by a link from another app: no more pages here, so go back to what the person was doing.
+                var c: android.content.Context = context
+                while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+                (c as? android.app.Activity)?.finish()
             } else if (pagerState.currentPage > 0) {
                 pagerState.animateScrollToPage(pagerState.currentPage - 1)
             }

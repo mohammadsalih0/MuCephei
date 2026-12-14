@@ -22,3 +22,9 @@ fun HideStatusBarInDialog() {
         controller.hide(WindowInsetsCompat.Type.statusBars())
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun HideStatusBarInDialogPreview() {
+    HideStatusBarInDialog()
+}

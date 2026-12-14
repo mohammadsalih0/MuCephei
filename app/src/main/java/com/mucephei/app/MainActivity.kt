@@ -153,7 +153,8 @@ class MainActivity : ComponentActivity() {
             val activePreset = remember(selectedPreset, isAutoNightMode, isSystemDark, isNightTime) {
                 // Auto night: any daytime theme becomes Starry Night after dark.
                 if (isAutoNightMode && (isSystemDark || isNightTime) &&
-                    selectedPreset != ThemePreset.STARRY_NIGHT && selectedPreset != ThemePreset.NIGHT && selectedPreset != ThemePreset.AURORA && selectedPreset != ThemePreset.FIREFLIES && selectedPreset != ThemePreset.CUSTOM_IMAGE
+                    selectedPreset != ThemePreset.STARRY_NIGHT && selectedPreset != ThemePreset.NIGHT && selectedPreset != ThemePreset.AURORA && selectedPreset != ThemePreset.FIREFLIES && selectedPreset != ThemePreset.USHIRO && selectedPreset != ThemePreset.CUSTOM_IMAGE &&
+                    selectedPreset !in ThemePreset.DARK_GRADIENT
                 ) {
                     ThemePreset.STARRY_NIGHT
                 } else {
@@ -384,6 +385,26 @@ class MainActivity : ComponentActivity() {
 
                         // 5. Ask AI: a glass sheet that floats over whichever screen is open
                         AskAiHost(askAiController)
+
+                        // 6. A linked app (Cosmoscope) offers a wallpaper: confirm first, then use the same steps as Settings > wallpaper.
+                        com.mucephei.app.link.LinkWallpaperHost(onApply = { path ->
+                            val isNewWallpaper = wallpaperPath == null
+                            val newRadius = if (isNewWallpaper) ThemePreferences.DEFAULT_WALLPAPER_BLUR_DP else blurRadius
+                            val newAlpha = if (isNewWallpaper) ThemePreferences.DEFAULT_WALLPAPER_ALPHA else wallpaperAlpha
+                            blurRadius = newRadius
+                            wallpaperAlpha = newAlpha
+                            themePrefs.wallpaperPath = path
+                            themePrefs.blurRadius = newRadius
+                            themePrefs.wallpaperAlpha = newAlpha
+                            hideVectors = true
+                            themePrefs.hideVectors = true
+                        })
+
+                        // 7. The tiny "i": the credit of a wallpaper that came from a linked app. Nothing is drawn for any other wallpaper.
+                        com.mucephei.app.link.WallpaperCreditBadge(
+                            wallpaperPath = wallpaperPath,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                        )
                     }
                 }
             }
@@ -428,6 +449,11 @@ class MainActivity : ComponentActivity() {
         val toHaven = entry.endsWith("ShareToHaven")
         val toOasis = entry.endsWith("ShareToOasis")
         when (intent.action) {
+            com.mucephei.app.link.LinkConstants.ACTION_SET_WALLPAPER -> {
+                // A linked app offers a picture. Copy it to the cache and ask the person; nothing changes until they confirm.
+                val offer = intent
+                lifecycleScope.launch { com.mucephei.app.link.LinkWallpaper.receive(applicationContext, offer) }
+            }
             Intent.ACTION_MAIN -> {
                 if (entry.endsWith("OasisLauncher")) openUrlInOasis("")
             }
@@ -551,7 +577,7 @@ class MainActivity : ComponentActivity() {
             originalName = uri.lastPathSegment ?: originalName
         }
 
-        val destFile = File(mediaDir, originalName)
+        val destFile = com.mucephei.app.util.MediaNames.uniqueTarget(mediaDir, originalName, "shared_${System.currentTimeMillis()}")
         contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(destFile).use { output ->
                 input.copyTo(output)

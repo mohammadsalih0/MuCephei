@@ -221,3 +221,9 @@ fun AiPersonalizationSections() {
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview
+@Composable
+private fun AiPersonalizationSectionsPreview() {
+    AiPersonalizationSections()
+}
