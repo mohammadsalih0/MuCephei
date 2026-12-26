@@ -2,14 +2,14 @@
 
 A serene, local-first diary and research notebook for Android, built entirely with Jetpack Compose and Material 3. Inspired by Herschel's Garnet Star, **Mu Cephei** pairs a calm, intimate notebook with on-device AI, optional remote AI providers, a built-in browser, encrypted backups, and phone-to-phone sync, all under a frosted-glass theme engine with animated scenery. The app is organised as a three-page pager: **Capsule** (your notes), **Haven** (your AI companion), and **Oasis** (your browser).
 
-<img width="2400" height="1500" alt="All three" src="https://github.com/user-attachments/assets/c27abe8b-368c-4d9f-b442-e158250a7c17" />
+<img width="2400" height="1500" alt="mockup-overview" src="https://github.com/user-attachments/assets/51e85970-a6c9-452a-a74d-3b64603700c0" />
 
 
 ---
 
 ## 🌸 Key Features
 
-<img width="1080" height="1920" alt="Mockup 1" src="https://github.com/user-attachments/assets/eda408c7-a5a7-420b-b429-46815693a47c" />
+<img width="1080" height="1920" alt="mockup-capsule" src="https://github.com/user-attachments/assets/a608f73e-5b4c-4ea2-b809-9fbddde7a5a0" />
 
 
 ### 📖 Capsule: Notes & Journaling
@@ -30,6 +30,10 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 
 <img width="1080" height="1920" alt="Mockup 3" src="https://github.com/user-attachments/assets/6a854b36-3351-48f1-a9f6-09c8e4ac086b" />
 
+
+<img width="1080" height="1920" alt="mockup-haven" src="https://github.com/user-attachments/assets/4cc58dff-8fa6-481e-b204-9fbf849c6c05" />
+
+
 ### 🤖 Haven: AI Companion
 - **On-device inference** with full privacy, using **MediaPipe** (`.bin`, `.task`, `.litertlm`), and **Llama.cpp** (`.gguf`). ExecuTorch (`.pte`) is not wired in yet.
 - **Remote AI (optional)**: connect your own API key for Anthropic, Google Gemini, Mistral, xAI (Grok), DeepSeek, Groq, OpenRouter, Perplexity, or any OpenAI-compatible custom endpoint. Keys are encrypted with a hardware-backed Android Keystore (AES-GCM).
@@ -46,6 +50,10 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 <img width="1080" height="1920" alt="Mockup 2" src="https://github.com/user-attachments/assets/1890a28e-999e-4241-a09c-9b16c76a9e3b" />
 
 
+
+<img width="1080" height="1920" alt="mockup-oasis" src="https://github.com/user-attachments/assets/abff397e-a526-4ef4-b76b-4045b30ac922" />
+
+
 ### 🌐 Oasis: Browser & Model Hub
 - **Multi-tab browsing** with a tab strip, floating panels, and persistent state.
 - **Academic speed dial** for quick access to scholarly search engines and repositories.
@@ -55,6 +63,10 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 - **Direct model downloads** (`.gguf`, `.task`, `.bin`, `.litertlm`, `.pte`) into your model folder.
 - **Privacy controls** for history, cookies, cache, saved logins, and download logs.
 - **Adult-site blocking** in the browser and the AI web fetcher, using a built-in list, a weekly-refreshed public list, and your own custom domains.
+
+
+<img width="1080" height="1920" alt="mockup-themes" src="https://github.com/user-attachments/assets/ea6ce7f2-8d17-4815-98df-8e2c1632dfb8" />
+
 
 ### 🎨 Themes & Glass Engine
 - **18 scene-based themes**, each a full scene (sky, light, silhouettes) under frosted glass: Desert Dawn, Winter, Twilight Gradient, Starry Night, Sunrise, Sunset, Dusk, Blue Hour, Daylight, Night, Oasis (default), Spring, Canyon, Aurora, Towering Sands, Fireflies, Farmhouse, and Ushiro.
@@ -72,9 +84,6 @@ A serene, local-first diary and research notebook for Android, built entirely wi
 - **OpenVPN integration**: import `.ovpn` profiles for private tunnels.
 - **Crash recovery**: detects unclean exits and offers recovery, while ignoring normal swipe-aways.
 - **In-app updates**: cached version checks, resumable downloads, an APK package/version check before install, and SHA-256 verification when the release's `version.json` carries a checksum (see Releasing). Supports snoozing and forced updates.
-
-### 👋 Onboarding
-An animated, tap-through intro (with sound) walks through Capsule, Haven, and Oasis, asks a few questions about each, and teaches the swipe gestures. Every step can be skipped.
 
 ---
 
