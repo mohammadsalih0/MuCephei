@@ -30,7 +30,7 @@ object LinkConstants {
      * Where a person can get Cosmoscope when it is not installed. Empty until it is published somewhere;
      * the UI then says "not installed" and offers nothing to tap. Set this when the download page exists.
      */
-    const val COSMOSCOPE_INSTALL_URL = ""
+    const val COSMOSCOPE_INSTALL_URL = "https://github.com/mohammadsalih0/Cosmoscope/releases/latest"
 
     /**
      * The only content authority MuCephei will read a picture from when `notes.create` carries `image_uri`:

@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "3.0.3",
-  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.2/MuCephei-V3.0.3.apk",
-  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.3",
+  "versionCode": 9,
+  "versionName": "3.0.4",
+  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.2/MuCephei-V3.0.4.apk",
+  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.4",
   "sha256": "",
-  "changelog": "• Minor UI tweaks and bug fixes.\n"
+  "changelog": "• A button to download Cosmoscope is now shown when you try to link it from the settings.\n"
 }
