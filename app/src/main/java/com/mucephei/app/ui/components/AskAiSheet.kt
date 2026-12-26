@@ -668,7 +668,7 @@ private fun AskAiSheet(request: AskAiRequest, onClose: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.22f))
+                    .background(Color.Black.copy(alpha = 0.50f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }
             )
         }
@@ -680,7 +680,7 @@ private fun AskAiSheet(request: AskAiRequest, onClose: () -> Unit) {
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             val shape = RoundedCornerShape(32.dp)
-            val backing = if (dark) Color(0xFF0D0A14).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.74f)
+            val backing = if (dark) Color(0xFF0D0A14).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.93f)
             Column(
                 modifier = Modifier
                     .offset { IntOffset(0, dragOffset.roundToInt().coerceAtLeast(0)) }

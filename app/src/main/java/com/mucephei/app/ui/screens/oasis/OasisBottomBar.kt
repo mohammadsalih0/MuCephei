@@ -88,7 +88,9 @@ fun OasisBottomBar(
     /** The floating Ask AI button is on, so the menu does not need its own "Ask AI" while a page is open. */
     askAiButtonShown: Boolean = false,
     /** The floating page-actions button is on: Reload, Find in page, Back and Share are there, not in this menu. */
-    pageActionsButtonShown: Boolean = false
+    pageActionsButtonShown: Boolean = false,
+    /** Address of the page on screen; blank on the Speed Dial. */
+    pageUrl: String = ""
 ) {
     val scope = rememberCoroutineScope()
     val glass = LocalGlassTheme.current
@@ -106,6 +108,21 @@ fun OasisBottomBar(
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    // True once the field has switched from the domain to the full, selected address.
+    var isEditing by remember { mutableStateOf(false) }
+    val latestInput by rememberUpdatedState(addressInputState)
+    val latestPageUrl by rememberUpdatedState(pageUrl)
+    LaunchedEffect(isFocused) {
+        if (isFocused) {
+            // Wait a frame so the tap that gave focus cannot replace the selection with a cursor.
+            withFrameNanos { }
+            val text = latestPageUrl.ifBlank { latestInput.text }
+            onAddressValueChange(TextFieldValue(text = text, selection = TextRange(0, text.length)))
+            isEditing = true
+        } else {
+            isEditing = false
+        }
+    }
     fun collapseAddressBar() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
@@ -156,7 +173,7 @@ fun OasisBottomBar(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        isFocused = false
+                                        collapseAddressBar()
                                         onAddressValueChange(TextFieldValue(text = item.url, selection = TextRange(item.url.length)))
                                         onNavigate(item.url)
                                     }
@@ -266,9 +283,13 @@ fun OasisBottomBar(
 
                 // Address Input Field
                 val isUrl = isUrlInput(addressInputState.text)
+                val restingValue = TextFieldValue(
+                    if (pageUrl.isBlank()) addressInputState.text else displayAddress(pageUrl)
+                )
                 OutlinedTextField(
-                    value = addressInputState,
-                    onValueChange = onAddressValueChange,
+                    value = if (isEditing) addressInputState else restingValue,
+                    // While resting the field shows only the domain, which must never overwrite the address.
+                    onValueChange = { if (isEditing) onAddressValueChange(it) },
                     modifier = Modifier
                         .weight(1f)
                         .pointerInput(Unit) {
@@ -284,13 +305,6 @@ fun OasisBottomBar(
                             isFocused = focusState.isFocused
                             onAddressFocusChange(focusState.isFocused)
                             if (!focusState.isFocused) userTouchedAddressBar = false
-                            if (focusState.isFocused && addressInputState.text.isNotEmpty()) {
-                                onAddressValueChange(
-                                    addressInputState.copy(
-                                        selection = TextRange(0, addressInputState.text.length)
-                                    )
-                                )
-                            }
                         },
                     shape = RoundedCornerShape(24.dp),
                     colors = if (glass.enabled) {
@@ -304,29 +318,27 @@ fun OasisBottomBar(
                         androidx.compose.material3.OutlinedTextFieldDefaults.colors()
                     },
                     textStyle = HandwritingTypography.bodySmall,
-                    maxLines = 1,
+                    // singleLine, not maxLines = 1: the latter wraps at "://" and leaves only "http" visible.
+                    singleLine = true,
                     placeholder = { Text("Search or URL") },
                     keyboardOptions = KeyboardOptions(
                         imeAction = if (isUrl) ImeAction.Go else ImeAction.Search
                     ),
                     keyboardActions = KeyboardActions(
                         onGo = {
-                            isFocused = false
                             collapseAddressBar()
                             onNavigate(addressInputState.text)
                         },
                         onSearch = {
-                            isFocused = false
                             collapseAddressBar()
                             onNavigate(addressInputState.text)
                         },
                         onDone = {
-                            isFocused = false
                             collapseAddressBar()
                             onNavigate(addressInputState.text)
                         }
                     ),
-                    // Small collapse button, only while editing: drops focus and restores the normal layout.
+                    // Editing: collapse button. Resting: a lock for HTTPS pages.
                     leadingIcon = if (isFocused) {
                         {
                             IconButton(onClick = { collapseAddressBar() }) {
@@ -337,27 +349,37 @@ fun OasisBottomBar(
                                 )
                             }
                         }
+                    } else if (pageUrl.startsWith("https://", ignoreCase = true)) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "Secure connection",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     } else null,
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (addressInputState.text.isNotEmpty()) {
+                    // Clear and Go only while editing, so the resting pill is all domain.
+                    trailingIcon = if (isFocused) {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (addressInputState.text.isNotEmpty()) {
+                                    IconButton(onClick = { onAddressValueChange(TextFieldValue("")) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Clear Address", modifier = Modifier.size(18.dp))
+                                    }
+                                }
                                 IconButton(onClick = {
-                                    onAddressValueChange(TextFieldValue(""))
+                                    val target = addressInputState.text
+                                    collapseAddressBar()
+                                    onNavigate(target)
                                 }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear Address", modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        imageVector = if (isUrl) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
+                                        contentDescription = if (isUrl) "Go" else "Search"
+                                    )
                                 }
                             }
-                            IconButton(onClick = {
-                                isFocused = false
-                                onNavigate(addressInputState.text)
-                            }) {
-                                Icon(
-                                    imageVector = if (isUrl) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Search,
-                                    contentDescription = if (isUrl) "Go" else "Search"
-                                )
-                            }
                         }
-                    }
+                    } else null
                 )
 
                 // Action buttons: hidden while the address field is focused so it can use the full row width.
@@ -373,30 +395,6 @@ fun OasisBottomBar(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Floating Capsule notes (tabs and "new tab" now live in the strip above this bar)
-                        OasisActionButton(
-                            onClick = onNewTab,
-                            icon = Icons.Rounded.StickyNote2,
-                            contentDescription = "Notes",
-                            tint = MaterialTheme.colorScheme.primary,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .aspectRatio(1f)
-                        )
-
-                        // Floating Haven chat
-                        OasisActionButton(
-                            onClick = onTabsClick,
-                            icon = com.mucephei.app.ui.components.AppIcons.Sparkles,
-                            contentDescription = "Haven",
-                            tint = MaterialTheme.colorScheme.primary,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .aspectRatio(1f)
-                        )
-
                         // Menu / More Options Dropdown
                         Box(modifier = Modifier.fillMaxHeight()) {
                             OasisActionButton(
@@ -447,6 +445,8 @@ fun OasisBottomBar(
                                 } else {
                                     OasisMenuItem("Add to Speed Dial", Icons.Rounded.AddCircleOutline, onClick = go(onAddSpeedDialClick))
                                 }
+                                OasisMenuItem("Notes", Icons.Rounded.StickyNote2, onClick = go(onNewTab))
+                                OasisMenuItem("Haven chat", com.mucephei.app.ui.components.AppIcons.Sparkles, onClick = go(onTabsClick))
                                 if (canReopenTab) {
                                     OasisMenuItem("Reopen closed tab", Icons.Rounded.Restore, onClick = go(onReopenTab))
                                 }
@@ -462,6 +462,12 @@ fun OasisBottomBar(
             }
         }
     }
+}
+
+/** What the resting address bar shows: the host of a web page, otherwise the address itself. */
+private fun displayAddress(url: String): String {
+    if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return url
+    return android.net.Uri.parse(url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() } ?: url
 }
 
 @Composable

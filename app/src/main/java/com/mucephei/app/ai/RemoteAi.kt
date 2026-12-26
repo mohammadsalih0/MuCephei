@@ -280,6 +280,9 @@ object RemoteAi {
  * on-device engines use. Suspends until the answer is complete; failures arrive as "Error: ..." with done = true.
  */
 class RemoteLLMEngine(private val config: RemoteAiConfig) : LLMEngine {
+    val providerName: String get() = config.provider.label
+    val label: String get() = "${config.provider.label} \u00B7 ${config.model}"
+
     @Volatile
     private var connection: HttpURLConnection? = null
 

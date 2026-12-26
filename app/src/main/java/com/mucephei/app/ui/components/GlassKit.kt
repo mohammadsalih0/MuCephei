@@ -123,7 +123,7 @@ fun GlassDialog(
                     lp.blurBehindRadius = 36
                     w.attributes = lp
                 }
-                w.setDimAmount(if (blurSupported) 0.30f else 0.55f)
+                w.setDimAmount(if (blurSupported) 0.45f else 0.62f)
             }
         }
 
@@ -131,7 +131,12 @@ fun GlassDialog(
         val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         // Solid-ish backing keeps text legible over a busy page while the glass rim and glow
         // do the "glass" talking.
-        val backing = if (dark) Color(0xFF0D0A14).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.64f)
+        val backing = if (blurSupported) {
+            if (dark) Color(0xFF0D0A14).copy(alpha = 0.80f) else Color.White.copy(alpha = 0.82f)
+        } else {
+            // No window blur on this device: opacity alone has to keep the text behind from competing.
+            if (dark) Color(0xFF0D0A14).copy(alpha = 0.93f) else Color.White.copy(alpha = 0.94f)
+        }
 
         BoxWithConstraints(
             modifier = (if (anchorBottom) Modifier.fillMaxSize().navigationBarsPadding() else Modifier.fillMaxWidth())

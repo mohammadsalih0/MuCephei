@@ -98,7 +98,7 @@ fun buildGlassThemeSpec(colorScheme: ColorScheme, glassify: Boolean): GlassTheme
         enabled = true,
         isDarkGlass = dark,
         // Dark glass is tinted dark (not white) so white text stays readable on bright skies like Blazing Noon.
-        surfaceFill = if (dark) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.46f),
+        surfaceFill = if (dark) Color.Black.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.60f),
         surfaceElevatedFill = Color.White.copy(alpha = if (dark) 0.16f else 0.62f),
         glowColor = colorScheme.primary,
         glowSecondaryColor = colorScheme.tertiary,

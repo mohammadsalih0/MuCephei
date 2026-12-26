@@ -458,8 +458,15 @@ fun Haven(
     var activeAiMessageIndex by remember { mutableStateOf<Int?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var messageToExport by remember { mutableStateOf<String?>(null) }
-    var modelStatusText by remember {
-        mutableStateOf(if (ModelManager.activeEngine != null) "Model ready" else "Model not loaded")
+    var isLoadingModel by remember { mutableStateOf(false) }
+    // Derived from ModelManager on every change, so it cannot go stale (startup, settings, Stop, other screens).
+    val remoteEngine = ModelManager.remoteEngine as? com.mucephei.app.ai.RemoteLLMEngine
+    val modelStatusText = when {
+        remoteEngine != null -> remoteEngine.label
+        isLoadingModel -> "Loading model..."
+        ModelManager.localEngine != null ->
+            "On-device \u00B7 " + (ModelManager.localModelName ?: "model ready")
+        else -> "On-device model not loaded"
     }
 
     val stopGeneration: () -> Unit = {
@@ -504,16 +511,15 @@ fun Haven(
                 try {
                     var engine = ModelManager.activeEngine
                     if (engine == null) {
-                        withContext(Dispatchers.Main) {
-                            modelStatusText = "Loading model..."
-                        }
+                        withContext(Dispatchers.Main) { isLoadingModel = true }
                         val modelOp = ModelOperation(context)
                         val modelFile = if (!selectedModelPath.isNullOrBlank()) File(selectedModelPath!!) else null
-                        modelOp.loadModel(modelFile)
-                        engine = ModelManager.activeEngine
-                        withContext(Dispatchers.Main) {
-                            modelStatusText = if (engine != null) "Model loaded successfully" else "No model loaded"
+                        try {
+                            modelOp.loadModel(modelFile)
+                        } finally {
+                            isLoadingModel = false
                         }
+                        engine = ModelManager.activeEngine
                     }
 
                     if (engine == null) {
@@ -770,7 +776,6 @@ fun Haven(
                     withContext(Dispatchers.Main) {
                         selectedModelPath = targetFile.absolutePath
                         prefs.edit().putString("model_path", targetFile.absolutePath).apply()
-                        modelStatusText = "Loaded: ${targetFile.name}"
                         availableModels = ModelUtils.getAllAvailableModels(context, prefs, gson)
                         val toastMsg = if (existingAppFile != null) {
                             "Loaded existing model from app files: $fileName"
@@ -1021,7 +1026,6 @@ fun Haven(
                                                         withContext(Dispatchers.Main) {
                                                             selectedModelPath = targetFile.absolutePath
                                                             prefs.edit().putString("model_path", targetFile.absolutePath).apply()
-                                                            modelStatusText = "Loaded: ${targetFile.name}"
                                                             availableModels = ModelUtils.getAllAvailableModels(context, prefs, gson)
                                                             Toast.makeText(context, "Loaded model: ${targetFile.name}", Toast.LENGTH_SHORT).show()
                                                         }
@@ -1095,7 +1099,6 @@ fun Haven(
                                                                     if (wasCurrent) {
                                                                         selectedModelPath = null
                                                                         prefs.edit().remove("model_path").apply()
-                                                                        modelStatusText = "No model loaded"
                                                                     }
                                                                     availableModels = ModelUtils.getAllAvailableModels(context, prefs, gson)
                                                                     Toast.makeText(context, "Deleted ${modelItem.name} from app files", Toast.LENGTH_SHORT).show()
@@ -1818,7 +1821,12 @@ fun Haven(
                 OutlinedTextField(
                     value = inputPrompt,
                     onValueChange = { inputPrompt = it },
-                    placeholder = { Text("Ask your local AI model...") },
+                    placeholder = {
+                        Text(
+                            if (remoteEngine != null) "Ask ${remoteEngine.providerName}..." else "Ask your local AI model...",
+                            maxLines = 1
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                     textStyle = HandwritingTypography.bodyMedium,
                     shape = RoundedCornerShape(26.dp),

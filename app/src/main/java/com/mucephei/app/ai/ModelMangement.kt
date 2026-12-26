@@ -1,5 +1,8 @@
 package com.mucephei.app.ai
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -18,11 +21,13 @@ import java.io.FileNotFoundException
 
 object ModelManager {
     /** The on-device model, when one is loaded. */
-    var localEngine: LLMEngine? = null
+    var localEngine: LLMEngine? by mutableStateOf(null)
+
+    /** File name of the loaded on-device model; null when none is loaded. */
+    var localModelName: String? by mutableStateOf(null)
 
     /** A remote provider (Anthropic, Gemini, ...), set while the user has "Use remote AI" on. */
-    @Volatile
-    var remoteEngine: LLMEngine? = null
+    var remoteEngine: LLMEngine? by mutableStateOf(null)
 
     /**
      * What the AI features talk to. A remote engine wins while it is switched on; assigning keeps
@@ -32,6 +37,7 @@ object ModelManager {
         get() = remoteEngine ?: localEngine
         set(value) {
             localEngine = value
+            if (value == null) localModelName = null
         }
 
     /**
@@ -47,6 +53,7 @@ object ModelManager {
             } else {
                 localEngine?.unloadModel()
                 localEngine = null
+                localModelName = null
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -377,6 +384,7 @@ class ModelOperation(private val context: Context) {
         }
 
         dynamicModelManager.switchAndLoad(modelFile)
+        ModelManager.localModelName = modelFile.name
     }
 
     private fun findFirstAvailableModel(): File? {

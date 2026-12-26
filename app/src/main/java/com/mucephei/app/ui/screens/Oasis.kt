@@ -2278,6 +2278,7 @@ fun Oasis(
                     onAskAiClick = { openAskAi(null) },
                     askAiButtonShown = showFloatingAskAi,
                     pageActionsButtonShown = showPageActionsFab,
+                    pageUrl = currentUrl,
                     onAddressFocusChange = { addressBarFocused.value = it },
                     addressInputState = addressInputState,
                     onAddressValueChange = { addressInputState = it },
