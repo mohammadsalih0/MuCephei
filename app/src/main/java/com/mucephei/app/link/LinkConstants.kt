@@ -6,6 +6,9 @@ object LinkConstants {
 
     const val MUCEPHEI_PKG = "com.mucephei.app"
     const val COSMOSCOPE_PKG = "app.cosmoscope"
+    const val CHARTED_PKG = "app.charted"
+    /** Charted's share provider: the only place a picture from Charted may be read from. */
+    const val CHARTED_SHARE_AUTHORITY = "app.charted.files"
 
     /** Provider authorities. Each app serves its own; the other calls it. */
     const val MUCEPHEI_AUTHORITY = "com.mucephei.app.link"
@@ -43,7 +46,7 @@ object LinkConstants {
     const val FEATURE_NOTES_IMAGE = "notes.image"
 
     /** Only these packages can be linked in this build. */
-    val PARTNERS = setOf(COSMOSCOPE_PKG)
+    val PARTNERS = setOf(COSMOSCOPE_PKG, CHARTED_PKG)
 
     // Scopes MuCephei can grant (what Cosmoscope may do here). Closed list: there is no "run anything" scope.
     const val SCOPE_NOTES_CREATE = "notes:create"
@@ -52,6 +55,14 @@ object LinkConstants {
     const val SCOPE_AI_ASK = "ai:ask"
 
     val DEFAULT_PARTNER_SCOPES = setOf(SCOPE_NOTES_CREATE, SCOPE_NOTES_APPEND_OWN, SCOPE_NOTES_READ_ANCHORS, SCOPE_AI_ASK)
+
+    /** Charted only saves scans, so it may only create notes. */
+    fun scopesFor(pkg: String): Set<String> =
+        if (pkg == CHARTED_PKG) setOf(SCOPE_NOTES_CREATE) else DEFAULT_PARTNER_SCOPES
+
+    fun wordsFor(pkg: String, scope: String): String =
+        if (pkg == CHARTED_PKG && scope == SCOPE_NOTES_CREATE) "add new notes from your scans (private, never synced unless you change that)"
+        else SCOPE_WORDS[scope] ?: scope
 
     /** Plain-words description of each scope, shown when linking. */
     val SCOPE_WORDS = mapOf(

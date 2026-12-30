@@ -26,6 +26,8 @@
         <!-- Apps whose name and icon Capsule shows when notes were shared from them (package visibility, Android 11+). -->
         <!-- Linked app: Cosmoscope (sky atlas). Needed to see whether it is installed and to show its name. -->
         <package android:name="app.cosmoscope" />
+        <!-- Linked app: Charted (document scanner). -->
+        <package android:name="app.charted" />
         <package android:name="com.zhiliaoapp.musically" />
         <package android:name="com.ss.android.ugc.trill" />
         <package android:name="com.google.android.youtube" />

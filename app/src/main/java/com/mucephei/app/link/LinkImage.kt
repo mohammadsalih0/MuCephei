@@ -31,10 +31,12 @@ object LinkImage {
         class Failed(val reason: String) : Result
     }
 
-    fun ingest(context: Context, mediaDir: File, uriString: String?, mime: String?, alt: String?): Result {
+    fun ingest(context: Context, mediaDir: File, uriString: String?, mime: String?, alt: String?, caller: String): Result {
+        val charted = caller == LinkConstants.CHARTED_PKG
+        val authority = if (charted) LinkConstants.CHARTED_SHARE_AUTHORITY else LinkConstants.COSMOSCOPE_SHARE_AUTHORITY
         if (uriString.isNullOrBlank() || uriString.length > 500) return Result.Failed("bad_uri")
         val uri = try { Uri.parse(uriString) } catch (_: Exception) { return Result.Failed("bad_uri") }
-        if (uri.scheme != "content" || uri.authority != LinkConstants.COSMOSCOPE_SHARE_AUTHORITY) return Result.Failed("bad_uri")
+        if (uri.scheme != "content" || uri.authority != authority) return Result.Failed("bad_uri")
         if (mime != null && mime != "image/jpeg") return Result.Failed("not_jpeg")
 
         val tmp = File(context.cacheDir, "link_image_${System.nanoTime()}.tmp")
@@ -72,7 +74,7 @@ object LinkImage {
             bmp.recycle()
 
             // 3. Keep it: a copy in MuCephei's own media folder.
-            val target = MediaNames.uniqueTarget(mediaDir, "cosmoscope_view.jpg")
+            val target = MediaNames.uniqueTarget(mediaDir, if (charted) "charted_scan.jpg" else "cosmoscope_view.jpg")
             try {
                 tmp.copyTo(target, overwrite = false)
             } catch (_: Exception) {

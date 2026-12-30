@@ -120,6 +120,17 @@ fun LinkAnAppDialog(onDismiss: () -> Unit) {
             )
         }
 
+        // Linking with Charted is started from Charted; here it can be seen and undone.
+        val charted = remember(tick) { LinkGrants.valid(context, LinkConstants.CHARTED_PKG) }
+        if (charted != null) {
+            Spacer(Modifier.height(10.dp))
+            Text("Charted is linked. It may only add new notes.", style = HandwritingTypography.labelMedium, color = body)
+            GlassButton(text = "Unlink Charted", modifier = Modifier.fillMaxWidth(), onClick = {
+                LinkGrants.revoke(context, LinkConstants.CHARTED_PKG)
+                tick++
+            })
+        }
+
         if (grant != null) {
             Spacer(Modifier.height(8.dp))
             GlassButton(text = "Unlink Cosmoscope", modifier = Modifier.fillMaxWidth(), onClick = {

@@ -43,7 +43,7 @@ class LinkPairActivity : ComponentActivity() {
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(caller, 0)).toString() }.getOrDefault(caller)
 
         if (LinkSecurity.sameSigner(this, packageName, caller)) {
-            LinkGrants.link(this, caller, LinkConstants.DEFAULT_PARTNER_SCOPES)
+            LinkGrants.link(this, caller, LinkConstants.scopesFor(caller))
             Toast.makeText(this, "Linked with $label", Toast.LENGTH_SHORT).show()
             setResult(Activity.RESULT_OK)
             finish()
@@ -66,9 +66,10 @@ class LinkPairActivity : ComponentActivity() {
                             Text("App: $caller\nCertificate: $fingerprint", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(12.dp))
                             Text("$label will be allowed to:", style = MaterialTheme.typography.labelLarge)
-                            LinkConstants.DEFAULT_PARTNER_SCOPES.forEach { s ->
-                                Text("\u2022 " + (LinkConstants.SCOPE_WORDS[s] ?: s), style = MaterialTheme.typography.bodySmall)
+                            LinkConstants.scopesFor(caller).forEach { s ->
+                                Text("\u2022 " + LinkConstants.wordsFor(caller, s), style = MaterialTheme.typography.bodySmall)
                             }
+                            if (LinkConstants.SCOPE_AI_ASK in LinkConstants.scopesFor(caller)) {
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 if (LinkGrants.allowRemoteAi(this@LinkPairActivity))
@@ -76,13 +77,14 @@ class LinkPairActivity : ComponentActivity() {
                                 else "Questions to the AI stay on this phone.",
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            }
                             Spacer(Modifier.height(8.dp))
                             Text("It can never read your note text, change or delete your notes, or see your keys.", style = MaterialTheme.typography.bodySmall)
                         }
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            LinkGrants.link(this@LinkPairActivity, caller, LinkConstants.DEFAULT_PARTNER_SCOPES)
+                            LinkGrants.link(this@LinkPairActivity, caller, LinkConstants.scopesFor(caller))
                             setResult(Activity.RESULT_OK); finish()
                         }) { Text("Codes match, link") }
                     },

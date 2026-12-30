@@ -1,8 +1,8 @@
 {
-  "versionCode": 9,
-  "versionName": "3.0.4",
-  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.2/MuCephei-V3.0.4.apk",
-  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.4",
+  "versionCode": 10,
+  "versionName": "3.0.5",
+  "downloadUrl": "https://github.com/mohammadsalih0/MuCephei/releases/download/V3.0.5/MuCephei-V3.0.5.apk",
+  "releaseUrl": "https://github.com/mohammadsalih0/MuCephei/releases/tag/V3.0.5",
   "sha256": "",
-  "changelog": "• A button to download Cosmoscope is now shown when you try to link it from the settings.\n"
+  "changelog": "• Initial support of linking to Charted.\n"
 }

@@ -157,7 +157,7 @@ object LinkRouter {
         val imageUri = args.str("image_uri")
         if (imageUri != null) {
             val alt = clean(args.str("image_alt"), 300).ifEmpty { null }
-            when (val r = LinkImage.ingest(app, repo.mediaDirectory, imageUri, args.str("image_mime"), alt)) {
+            when (val r = LinkImage.ingest(app, repo.mediaDirectory, imageUri, args.str("image_mime"), alt, caller)) {
                 is LinkImage.Result.Saved -> {
                     media = listOf(r.item)
                     // The picture goes first in the note, as an inline image line (it also shows in the gallery).

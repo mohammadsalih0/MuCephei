@@ -11,6 +11,7 @@ import com.mucephei.app.ui.components.GlassSwitchRow
 import com.mucephei.app.ui.components.GlassSection
 import com.mucephei.app.ui.components.GlassDialog
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.SystemUpdate
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -655,6 +656,56 @@ fun CustomThemeDialog(
         }
         if (showLinkDialog) {
             com.mucephei.app.ui.dialogs.LinkAnAppDialog(onDismiss = { showLinkDialog = false })
+        }
+
+        // ---- App updates ----
+        val updateContext = androidx.compose.ui.platform.LocalContext.current
+        val updateScope = androidx.compose.runtime.rememberCoroutineScope()
+        var checkingUpdate by remember { mutableStateOf(false) }
+        var updateMessage by remember { mutableStateOf("") }
+        var foundUpdate by remember { mutableStateOf<com.mucephei.app.update.UpdateInfo?>(null) }
+        val installedVersion = remember {
+            updateContext.packageManager.getPackageInfo(updateContext.packageName, 0).versionName.orEmpty()
+        }
+        GlassSection(
+            title = "App updates",
+            icon = Icons.Rounded.SystemUpdate,
+            description = "You have version $installedVersion."
+        ) {
+            GlassButton(
+                text = if (checkingUpdate) "Checking\u2026" else "Check for updates",
+                icon = Icons.Rounded.SystemUpdate,
+                filled = true,
+                enabled = !checkingUpdate,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    checkingUpdate = true
+                    updateMessage = ""
+                    updateScope.launch {
+                        val manager = com.mucephei.app.update.UpdateManager
+                        val before = manager.lastChecked(updateContext)
+                        val info = manager.checkForUpdates(updateContext, force = true)
+                        if (info != null) {
+                            foundUpdate = info
+                        } else {
+                            // Without a fresh answer, "up to date" would be a guess.
+                            updateMessage = if (manager.lastChecked(updateContext) != before) "MuCephei is up to date."
+                            else "Could not check. Check your connection and try again."
+                        }
+                        checkingUpdate = false
+                    }
+                }
+            )
+            if (updateMessage.isNotEmpty()) {
+                Text(updateMessage, style = HandwritingTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        foundUpdate?.let { info ->
+            com.mucephei.app.ui.dialogs.UpdateAvailableDialog(
+                updateInfo = info,
+                forced = com.mucephei.app.update.UpdateManager.isForced(updateContext, info),
+                onDismiss = { foundUpdate = null }
+            )
         }
     }
 }

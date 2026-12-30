@@ -87,6 +87,10 @@ object UpdateManager {
         null
     }
 
+    /** When the version file was last fetched successfully, or 0. */
+    fun lastChecked(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("last_check", 0L)
+
     /** The newer version, if there is one. [force] skips the six-hour wait. Offline, the last known answer is used. */
     suspend fun checkForUpdates(context: Context, force: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
